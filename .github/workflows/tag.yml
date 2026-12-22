@@ -1,0 +1,41 @@
+name: Tag
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+# Runs queue, so two pushes never compute the same version.
+concurrency:
+  group: tag
+  cancel-in-progress: false
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+  tag:
+    name: Create version tag
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the tag
+      actions: write # start the release workflow
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # A tag pushed with GITHUB_TOKEN starts no workflow, so dispatch the release.
+      - name: Tag and start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(bash .github/scripts/next-version.sh)
+          if [ -z "$version" ]; then
+            echo "This commit already has a version tag."
+            exit 0
+          fi
+          git tag "$version"
+          git push origin "refs/tags/$version"
+          gh workflow run release.yml --ref "$version"

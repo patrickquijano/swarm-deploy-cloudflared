@@ -1,0 +1,52 @@
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    name: Publish release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the release and move the major tag
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Create the release and move the major tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" != tag ] || [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Run this workflow on a vX.Y.Z tag."
+            exit 1
+          fi
+          major=${TAG%%.*}
+          newest() { git tag --list "$1" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1; }
+
+          # A rerun or an old tag must not take over "latest" or the major tag.
+          latest=false
+          [ "$(newest 'v*')" != "$TAG" ] || latest=true
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes --latest="$latest"
+          fi
+          if [ "$(newest "$major.*")" = "$TAG" ]; then
+            git tag --force "$major" "refs/tags/$TAG^{commit}"
+            git push --force origin "refs/tags/$major"
+          fi
+
+          {
+            echo "### Released $TAG"
+            echo "To list it on GitHub Marketplace, edit the release, select"
+            echo "\"Publish this Action to the GitHub Marketplace\" and save."
+          } >> "$GITHUB_STEP_SUMMARY"
