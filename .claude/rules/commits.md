@@ -15,7 +15,6 @@ The `commit-msg` hook checks format, header length, `Co-` trailers, mood and sig
 - Imperative subject ("add", not "added").
 - Subject line only: no body and no footer.
 - No `Co-` trailer such as `Co-Authored-By` (the hook rejects any trailer starting `Co-`); also leave out "Generated with" lines (not enforced).
-- Signed and verified; check with `git log --show-signature -1`.
 - Atomic: one logical change per commit, related files grouped.
 - Never commit secrets or credentials; read them from environment variables.
 

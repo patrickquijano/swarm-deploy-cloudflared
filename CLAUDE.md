@@ -23,7 +23,7 @@ Use pnpm only; never add an npm or Yarn lockfile.
 
 - Pass inputs to scripts through `env:`; never put `${{ }}` inside `run:`.
 - Never write to `GITHUB_ENV`, `~/.ssh` or the caller's checkout; use `$RUNNER_TEMP`.
-- Never print secrets or put them on a command line.
+- Never put secrets on a command line.
 - Validate every input that reaches an SSH config, a path or a command.
 - Keep strict host key checking on.
 - Pin container images by digest and third-party actions by commit SHA.
@@ -33,14 +33,14 @@ Use pnpm only; never add an npm or Yarn lockfile.
 
 ## Git and releases
 
-- SemVer tags `vX.Y.Z`, starting at `v0.1.0`, with a moving major tag `v0`.
+- SemVer tags `vX.Y.Z` with a moving major tag `vX`.
 - Marketplace publishing is manual, from the GitHub release page.
-- Verify: `git log --show-signature -1` and `git tag --list 'v*'`.
+- Verify: `git tag --list 'v*'`.
 
 ## Definition of done
 
 - `pnpm lint`, `pnpm format:check` and `pnpm test` pass.
-- Each new commit has a good signature.
+- Each new commit has a good signature (`git log --show-signature -1`).
 
 ## Changes
 
@@ -56,7 +56,8 @@ Use pnpm only; never add an npm or Yarn lockfile.
 ## Precedence
 
 - User request, then path rules, then this file and `.claude/rules/`, then skills.
-- Trade-offs: correctness, security, clarity, simplicity, then performance.
+- Trade-offs: correctness, security, clarity, simplicity, maintainability, testability, then measured performance.
+- On conflict, the earlier one wins; ask if two at the same level disagree.
 
 ## Maintenance
 
