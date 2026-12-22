@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Deploy a Swarm stack over SSH through a cloudflared tunnel.
+# The remote Docker socket is forwarded into a private directory, so nothing
+# in ~/.ssh, the checkout or the job environment changes.
+set -euo pipefail
+umask 077
+
+# shellcheck source=scripts/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+readonly CLOUDFLARED_IMAGE=cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+
+# Move the inputs into unexported variables so Compose files cannot interpolate them.
+ssh_host=${INPUT_SSH_HOST-}
+ssh_username=${INPUT_SSH_USERNAME-}
+ssh_private_key=${INPUT_SSH_PRIVATE_KEY-}
+ssh_known_hosts=${INPUT_SSH_KNOWN_HOSTS-}
+cf_client_id=${INPUT_CF_ACCESS_CLIENT_ID-}
+cf_client_secret=${INPUT_CF_ACCESS_CLIENT_SECRET-}
+stack_name=${INPUT_STACK_NAME-}
+compose_files=${INPUT_COMPOSE_FILES-}
+working_directory=${INPUT_WORKING_DIRECTORY:-.}
+env_vars=${INPUT_ENV_VARS-}
+registry=${INPUT_REGISTRY-}
+registry_username=${INPUT_REGISTRY_USERNAME-}
+registry_password=${INPUT_REGISTRY_PASSWORD-}
+docker_socket=${INPUT_DOCKER_SOCKET:-/var/run/docker.sock}
+timeout_seconds=${INPUT_TIMEOUT:-600}
+unset "${!INPUT_@}"
+
+[ "$(uname -s)" = Linux ] || fail "Runner" "This action supports Linux runners only."
+for tool in docker ssh timeout; do
+    command -v "$tool" > /dev/null || fail "Runner" "The runner has no $tool command."
+done
+
+validate_name ssh-host "$ssh_host" '^[A-Za-z0-9][A-Za-z0-9.-]*$'
+validate_name ssh-username "$ssh_username" '^[A-Za-z0-9_][A-Za-z0-9._-]*$'
+validate_name stack-name "$stack_name" '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
+validate_name docker-socket "$docker_socket" '^/[A-Za-z0-9._/-]+$'
+validate_name timeout "$timeout_seconds" '^[1-9][0-9]{0,4}$'
+require ssh-private-key "$ssh_private_key"
+require ssh-known-hosts "$ssh_known_hosts"
+if [ -n "$cf_client_id$cf_client_secret" ]; then
+    require cf-access-client-id "$cf_client_id"
+    require cf-access-client-secret "$cf_client_secret"
+    [[ $cf_client_id$cf_client_secret != *[$'\r\n']* ]] || fail "Inputs" "A Cloudflare Access token input holds a newline."
+fi
+if [ -n "$registry$registry_username$registry_password" ]; then
+    require registry-username "$registry_username"
+    require registry-password "$registry_password"
+fi
+
+cd "$working_directory" || fail "Inputs" "Input working-directory does not exist."
+compose_args=()
+while IFS= read -r file || [ -n "$file" ]; do
+    file=${file%$'\r'}
+    [ -n "$file" ] || continue
+    [ -f "$file" ] || fail "Compose files" "Not found: $file"
+    compose_args+=(--compose-file "$file")
+done <<< "$compose_files"
+[ ${#compose_args[@]} -gt 0 ] || fail "Compose files" "Input compose-files names no file."
+
+with_env_vars "$env_vars" true
+
+work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/swarm.XXXXXX")
+socket=$work/docker.sock
+label=swarm-deploy=${work##*.}
+services=()
+
+# A private client config keeps the registry login off anything the runner shares.
+remote=(env -u DOCKER_CONTEXT -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH "DOCKER_CONFIG=$work/config" docker -H "unix://$socket")
+
+write_summary() {
+    local result=$1 listing
+    [ -n "${GITHUB_STEP_SUMMARY-}" ] || return 0
+    listing=
+    if [ -S "$socket" ] || [ ${#services[@]} -gt 0 ]; then
+        listing=$(timeout 60 "${remote[@]}" stack services --format '| {{.Name}} | {{.Replicas}} |' "$stack_name" 2> /dev/null) || listing=
+    fi
+    {
+        printf '### Deploy of %s: %s\n' "$stack_name" "$result"
+        [ -z "$listing" ] || printf '\n| Service | Replicas |\n| --- | --- |\n%s\n' "$listing"
+    } >> "$GITHUB_STEP_SUMMARY"
+}
+
+# Every step of the cleanup may find nothing to undo, so none may stop the rest.
+cleanup() {
+    local status=$? leftovers result=failed
+    set +e
+    [ "$status" -ne 0 ] || result=succeeded
+    write_summary "$result"
+    [ ! -S "$work/control" ] || ssh -F "$work/ssh_config" -O exit swarm > /dev/null 2>&1
+    leftovers=$(docker ps --all --quiet --filter "label=$label" 2> /dev/null)
+    # shellcheck disable=SC2086 # one argument per container ID
+    [ -z "$leftovers" ] || docker rm --force $leftovers > /dev/null 2>&1
+    rm -rf "$work"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+mkdir "$work/config"
+printf '%s\n' "${ssh_private_key//$'\r'/}" > "$work/id"
+printf '%s\n' "${ssh_known_hosts//$'\r'/}" > "$work/known_hosts"
+: > "$work/cloudflared.env"
+if [ -n "$cf_client_id" ]; then
+    # An env file keeps the service token off every command line.
+    printf 'TUNNEL_SERVICE_TOKEN_ID=%s\nTUNNEL_SERVICE_TOKEN_SECRET=%s\n' \
+        "$cf_client_id" "$cf_client_secret" > "$work/cloudflared.env"
+fi
+
+cat > "$work/ssh_config" << EOF
+Host swarm
+    HostName $ssh_host
+    User $ssh_username
+    IdentityFile "$work/id"
+    IdentitiesOnly yes
+    UserKnownHostsFile "$work/known_hosts"
+    GlobalKnownHostsFile /dev/null
+    StrictHostKeyChecking yes
+    BatchMode yes
+    ConnectTimeout 30
+    ServerAliveInterval 30
+    ControlPath "$work/control"
+    ProxyCommand docker run --rm --interactive --pull never --label $label --env-file '$work/cloudflared.env' $CLOUDFLARED_IMAGE access ssh --hostname %h
+EOF
+
+echo "::group::Open the tunnel"
+timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" > /dev/null
+# The background client must not hold the step's output open, so it logs to a file.
+if ! timeout 120 ssh -F "$work/ssh_config" -f -N -M -o ExitOnForwardFailure=yes \
+    -L "$socket:$docker_socket" swarm > "$work/ssh.log" 2>&1; then
+    cat "$work/ssh.log"
+    fail "SSH tunnel" "Could not connect. Check the tunnel, the Access token, the key and the pinned host key."
+fi
+state=$(timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}') ||
+    fail "Swarm manager" "Could not reach Docker. Check the SSH user's access to $docker_socket."
+[ "$state" = "active true" ] || fail "Swarm manager" "The host is not a Swarm manager."
+echo "::endgroup::"
+
+if [ -n "$registry_password" ]; then
+    # Without a registry argument Docker logs in to Docker Hub.
+    timeout 60 "${remote[@]}" login ${registry:+"$registry"} --username "$registry_username" --password-stdin \
+        <<< "$registry_password" > /dev/null || fail "Registry login" "The registry refused the login."
+fi
+
+# A failed update status counts only when it started during this deployment.
+status_format='{{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.StartedAt}}{{end}}'
+: > "$work/before"
+existing=$(timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name" 2> /dev/null) || existing=
+for name in $existing; do
+    printf '%s %s\n' "$name" "$(timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name")" >> "$work/before"
+done
+
+deadline=$(($(date +%s) + timeout_seconds))
+
+echo "::group::Deploy $stack_name"
+with_env_vars "$env_vars" timeout "$timeout_seconds" "${remote[@]}" stack deploy --detach=false --with-registry-auth \
+    "${compose_args[@]}" "$stack_name" || fail "Deploy" "docker stack deploy failed or timed out."
+echo "::endgroup::"
+
+show_tasks() {
+    timeout 60 "${remote[@]}" service ps --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}' "$1" || true
+}
+
+echo "::group::Verify convergence"
+while :; do
+    listing=$(timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name")
+    services=()
+    pending=()
+    while read -r name replicas; do
+        [ -n "$name" ] || continue
+        services+=("$name")
+        status=$(timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null)
+        case ${status%% *} in
+            updating | rollback_started) pending+=("$name") ;;
+            paused | rollback_*)
+                if ! grep -qxF -- "$name $status" "$work/before"; then
+                    show_tasks "$name" < /dev/null
+                    fail "Update failed" "$name is ${status%% *}."
+                fi
+                converged "$replicas" || pending+=("$name")
+                ;;
+            *) converged "$replicas" || pending+=("$name") ;;
+        esac
+    done <<< "$listing"
+    [ ${#services[@]} -gt 0 ] || fail "Verify" "The stack has no services."
+    [ ${#pending[@]} -gt 0 ] || break
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+        for name in "${pending[@]}"; do show_tasks "$name"; done
+        fail "Not converged" "Not converged in ${timeout_seconds}s: ${pending[*]}"
+    fi
+    sleep "${POLL_INTERVAL:-10}"
+done
+printf '%s\n' "$listing"
+echo "::endgroup::"
+
+printf 'services=%s\n' "${services[*]}" >> "${GITHUB_OUTPUT:-/dev/null}"

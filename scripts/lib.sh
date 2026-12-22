@@ -1,0 +1,55 @@
+# shellcheck shell=bash
+# Input validation shared by the deploy script and its tests.
+
+fail() {
+    printf '::error title=%s::%s\n' "$1" "$2"
+    exit 1
+}
+
+require() {
+    [ -n "$2" ] || fail "Inputs" "Input $1 is required."
+}
+
+# Values that reach an SSH config or a command line may hold only these characters.
+validate_name() {
+    local label=$1 value=$2 pattern=$3
+    require "$label" "$value"
+    [[ $value =~ $pattern ]] || fail "Inputs" "Input $label holds a character that is not allowed."
+}
+
+# Runs a command with each KEY=VALUE line exported for Compose interpolation.
+# Values are taken verbatim. Only the subshell sees them, and the command is
+# already expanded, so no line can change a variable of the calling script.
+# With the command "true" this only validates the lines.
+with_env_vars() (
+    __text=$1
+    shift
+    while IFS= read -r __line || [ -n "$__line" ]; do
+        __line=${__line%$'\r'}
+        case $__line in
+            '' | '#'*) continue ;;
+        esac
+        # The line itself may be a secret, so no message repeats it.
+        [[ $__line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || fail "Variables" "A line in env-vars is not KEY=VALUE."
+        __key=${__line%%=*}
+        case $__key in
+            PATH | HOME | IFS | CLOUDFLARED_IMAGE | __* | BASH* | SHELL* | LD_* | DOCKER_* | GITHUB_* | RUNNER_* | INPUT_*)
+                fail "Variables" "env-vars may not set the reserved name $__key."
+                ;;
+        esac
+        export "$__key=${__line#*=}"
+    done <<< "$__text"
+    "$@"
+)
+
+# True when a "docker service ls" replica column shows the wanted count.
+# Jobs read "0/1 (1/1 completed)"; services may read "3/3 (max 1 per node)".
+converged() {
+    local counts
+    case $1 in
+        *'completed)') counts=${1#*\(} ;;
+        *) counts=$1 ;;
+    esac
+    counts=${counts%% *}
+    [[ $counts == */* ]] && [ "${counts%/*}" = "${counts#*/}" ]
+}

@@ -1,0 +1,90 @@
+name: Swarm Deploy via Cloudflare Tunnel
+description: Deploy a Docker Swarm stack from one or more Compose files through a cloudflared tunnel
+author: patrickquijano
+branding:
+  icon: upload-cloud
+  color: orange
+inputs:
+  ssh-host:
+    description: Hostname of the SSH application published through Cloudflare Tunnel
+    required: true
+  ssh-username:
+    description: SSH user on the Swarm manager, with access to the Docker socket
+    required: true
+  ssh-private-key:
+    description: Private key for the SSH user, without a passphrase
+    required: true
+  ssh-known-hosts:
+    description: known_hosts lines that pin the manager's SSH host key
+    required: true
+  cf-access-client-id:
+    description: Cloudflare Access service token ID, if the application is protected
+    required: false
+    default: ""
+  cf-access-client-secret:
+    description: Cloudflare Access service token secret, if the application is protected
+    required: false
+    default: ""
+  stack-name:
+    description: Name of the stack to deploy
+    required: true
+  compose-files:
+    description: Compose file paths, one per line, merged in order
+    required: false
+    default: compose.yaml
+  working-directory:
+    description: Directory the Compose file paths are relative to
+    required: false
+    default: .
+  env-vars:
+    description: KEY=VALUE lines made available to Compose interpolation
+    required: false
+    default: ""
+  registry:
+    description: Registry to log in to, such as ghcr.io. Empty means Docker Hub
+    required: false
+    default: ""
+  registry-username:
+    description: Registry user name
+    required: false
+    default: ""
+  registry-password:
+    description: Registry password or token
+    required: false
+    default: ""
+  docker-socket:
+    description: Path of the Docker socket on the Swarm manager
+    required: false
+    default: /var/run/docker.sock
+  timeout:
+    description: Seconds to wait for the deployment to converge
+    required: false
+    default: "600"
+outputs:
+  services:
+    description: Space separated names of the services in the stack
+    value: ${{ steps.deploy.outputs.services }}
+runs:
+  using: composite
+  steps:
+    - name: Deploy the stack
+      id: deploy
+      shell: bash
+      env:
+        INPUT_SSH_HOST: ${{ inputs.ssh-host }}
+        INPUT_SSH_USERNAME: ${{ inputs.ssh-username }}
+        INPUT_SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+        INPUT_SSH_KNOWN_HOSTS: ${{ inputs.ssh-known-hosts }}
+        INPUT_CF_ACCESS_CLIENT_ID: ${{ inputs.cf-access-client-id }}
+        INPUT_CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
+        INPUT_STACK_NAME: ${{ inputs.stack-name }}
+        INPUT_COMPOSE_FILES: ${{ inputs.compose-files }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_ENV_VARS: ${{ inputs.env-vars }}
+        INPUT_REGISTRY: ${{ inputs.registry }}
+        INPUT_REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        INPUT_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+        INPUT_DOCKER_SOCKET: ${{ inputs.docker-socket }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/scripts/deploy.sh"
