@@ -72,6 +72,44 @@ deploy() {
     run ! grep -q 'token-value' "$LOG"
 }
 
+@test "does not log in by default or to a public registry" {
+    for INPUT_REGISTRY in '' docker.io registry.k8s.io; do
+        export INPUT_REGISTRY
+        : > "$LOG"
+        deploy
+        [ "$status" -eq 0 ]
+        run ! grep -q ' login ' "$LOG"
+    done
+}
+
+@test "logs in to Docker Hub without a hostname" {
+    export INPUT_REGISTRY=docker.io INPUT_REGISTRY_USERNAME=bot INPUT_REGISTRY_PASSWORD=token-value
+    deploy
+    [ "$status" -eq 0 ]
+    grep -q ' login --username bot --password-stdin' "$LOG"
+}
+
+@test "accepts another registry with a port" {
+    export INPUT_REGISTRY=registry.example.com:5000 INPUT_REGISTRY_USERNAME=bot INPUT_REGISTRY_PASSWORD=token-value
+    deploy
+    [ "$status" -eq 0 ]
+    grep -q 'login registry.example.com:5000 --username bot' "$LOG"
+}
+
+@test "rejects a registry that is not a hostname" {
+    export INPUT_REGISTRY=--help
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *registry* ]]
+}
+
+@test "rejects a registry that needs credentials and has none" {
+    export INPUT_REGISTRY=ghcr.io
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *registry-username* ]]
+}
+
 @test "rejects a host that could add an SSH directive" {
     export INPUT_SSH_HOST=$'a.example.com\nProxyCommand evil'
     deploy

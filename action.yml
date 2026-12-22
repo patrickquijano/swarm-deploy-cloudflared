@@ -41,9 +41,10 @@ inputs:
     required: false
     default: ''
   registry:
-    description: Registry to log in to, such as ghcr.io. Empty means Docker Hub
+    description: >-
+      Registry hostname. Common choices: docker.io (Docker Hub), ghcr.io (GitHub), registry.gitlab.com (GitLab), quay.io (Red Hat Quay), mcr.microsoft.com (Microsoft), lscr.io (LinuxServer.io), registry.k8s.io (Kubernetes). Other hostnames also work.
     required: false
-    default: ''
+    default: docker.io
   registry-username:
     description: Registry user name
     required: false

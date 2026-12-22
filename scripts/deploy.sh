@@ -21,7 +21,7 @@ stack_name=${INPUT_STACK_NAME-}
 compose_files=${INPUT_COMPOSE_FILES-}
 working_directory=${INPUT_WORKING_DIRECTORY:-.}
 env_vars=${INPUT_ENV_VARS-}
-registry=${INPUT_REGISTRY-}
+registry=${INPUT_REGISTRY:-docker.io}
 registry_username=${INPUT_REGISTRY_USERNAME-}
 registry_password=${INPUT_REGISTRY_PASSWORD-}
 docker_socket=${INPUT_DOCKER_SOCKET:-/var/run/docker.sock}
@@ -45,7 +45,15 @@ if [ -n "$cf_client_id$cf_client_secret" ]; then
     require cf-access-client-secret "$cf_client_secret"
     [[ $cf_client_id$cf_client_secret != *[$'\r\n']* ]] || fail "Inputs" "A Cloudflare Access token input holds a newline."
 fi
-if [ -n "$registry$registry_username$registry_password" ]; then
+validate_name registry "$registry" '^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$'
+login=true
+if [ -z "$registry_username$registry_password" ]; then
+    # Docker Hub is the default, and the others serve public images only.
+    case $registry in
+        docker.io | mcr.microsoft.com | lscr.io | registry.k8s.io) login=false ;;
+    esac
+fi
+if [ "$login" = true ]; then
     require registry-username "$registry_username"
     require registry-password "$registry_password"
 fi
@@ -139,8 +147,9 @@ state=$(timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Sw
 [ "$state" = "active true" ] || fail "Swarm manager" "The host is not a Swarm manager."
 echo "::endgroup::"
 
-if [ -n "$registry_password" ]; then
+if [ "$login" = true ]; then
     # Without a registry argument Docker logs in to Docker Hub.
+    [ "$registry" != docker.io ] || registry=
     timeout 60 "${remote[@]}" login ${registry:+"$registry"} --username "$registry_username" --password-stdin \
         <<< "$registry_password" > /dev/null || fail "Registry login" "The registry refused the login."
 fi

@@ -79,11 +79,25 @@ jobs:
 | `compose-files`           | no       | `compose.yaml`         | Files, one per line, merged in order |
 | `working-directory`       | no       | `.`                    | Base directory of the Compose files  |
 | `env-vars`                | no       |                        | `KEY=VALUE` lines for interpolation  |
-| `registry`                | no       | Docker Hub             | Registry to log in to                |
+| `registry`                | no       | `docker.io`            | Registry hostname, see below         |
 | `registry-username`       | no       |                        | Registry user                        |
 | `registry-password`       | no       |                        | Registry password or token           |
 | `docker-socket`           | no       | `/var/run/docker.sock` | Socket on the manager                |
 | `timeout`                 | no       | `600`                  | Seconds to wait for convergence      |
+
+### Registry choices
+
+| `registry`            | Service                     | Credentials              |
+| --------------------- | --------------------------- | ------------------------ |
+| `docker.io`           | Docker Hub                  | Only for private images  |
+| `ghcr.io`             | GitHub Container Registry   | Required                 |
+| `registry.gitlab.com` | GitLab Container Registry   | Required                 |
+| `quay.io`             | Red Hat Quay                | Required                 |
+| `mcr.microsoft.com`   | Microsoft Artifact Registry | Not needed, public pulls |
+| `lscr.io`             | LinuxServer.io              | Not needed, public pulls |
+| `registry.k8s.io`     | Kubernetes                  | Not needed, public pulls |
+
+Any other registry hostname also works, with an optional port, and needs credentials. To pull only public images from `ghcr.io`, `registry.gitlab.com` or `quay.io`, leave `registry` unset.
 
 ## Outputs
 
