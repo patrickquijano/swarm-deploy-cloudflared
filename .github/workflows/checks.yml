@@ -56,7 +56,10 @@ jobs:
           tar -xzf actionlint.tar.gz -C "$bin" actionlint
           tar -xzf shellcheck.tar.gz -C "$bin" --strip-components=1 "shellcheck-v$SHELLCHECK_VERSION/shellcheck"
           install -m 755 shfmt "$bin/shfmt"
-          pipx install yamllint==1.38.0 --force
+          # The runner ships its own yamllint, so the pinned one gets a private venv.
+          python3 -m venv "$RUNNER_TEMP/yamllint"
+          "$RUNNER_TEMP/yamllint/bin/pip" install --quiet yamllint==1.38.0
+          ln -s "$RUNNER_TEMP/yamllint/bin/yamllint" "$bin/yamllint"
           echo "$bin" >> "$GITHUB_PATH"
       - name: Lint
         run: pnpm lint
