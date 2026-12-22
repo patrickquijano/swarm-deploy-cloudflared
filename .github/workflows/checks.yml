@@ -29,7 +29,7 @@ jobs:
         env:
           HUSKY: '0'
         run: pnpm install --frozen-lockfile
-      - name: Install actionlint, ShellCheck, shfmt and yamllint
+      - name: Install actionlint, ShellCheck, shfmt, yamllint and Ruff
         env:
           ACTIONLINT_VERSION: 1.7.12
           ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -56,10 +56,10 @@ jobs:
           tar -xzf actionlint.tar.gz -C "$bin" actionlint
           tar -xzf shellcheck.tar.gz -C "$bin" --strip-components=1 "shellcheck-v$SHELLCHECK_VERSION/shellcheck"
           install -m 755 shfmt "$bin/shfmt"
-          # The runner ships its own yamllint, so the pinned one gets a private venv.
-          python3 -m venv "$RUNNER_TEMP/yamllint"
-          "$RUNNER_TEMP/yamllint/bin/pip" install --quiet yamllint==1.38.0
-          ln -s "$RUNNER_TEMP/yamllint/bin/yamllint" "$bin/yamllint"
+          # The runner ships its own yamllint, so the pinned Python tools get a private venv.
+          python3 -m venv "$RUNNER_TEMP/python-tools"
+          "$RUNNER_TEMP/python-tools/bin/pip" install --quiet yamllint==1.38.0 ruff==0.17.8
+          ln -s "$RUNNER_TEMP/python-tools/bin/yamllint" "$RUNNER_TEMP/python-tools/bin/ruff" "$bin/"
           echo "$bin" >> "$GITHUB_PATH"
       - name: Lint
         run: pnpm lint

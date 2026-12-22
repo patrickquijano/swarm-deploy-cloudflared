@@ -1,0 +1,5 @@
+extend-exclude = [".husky/_/", ".remember/", "node_modules/"]
+
+[lint.per-file-ignores]
+# The hooks are generated and run through python3, with a deliberate catch-all at the top level.
+".husky/*.py" = ["BLE001", "EXE001"]

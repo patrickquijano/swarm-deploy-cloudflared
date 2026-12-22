@@ -133,7 +133,7 @@ pnpm format:check
 pnpm test
 ```
 
-Linting and formatting also need `actionlint`, `shellcheck`, `shfmt` and `yamllint` on your `PATH`.
+Linting and formatting also need `actionlint`, `shellcheck`, `shfmt`, `yamllint` and `ruff` on your `PATH`.
 
 ## Support
 

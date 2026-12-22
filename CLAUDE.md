@@ -13,7 +13,7 @@ Public composite GitHub Action that deploys a Docker Swarm stack from one or mor
 ## Commands
 
 - `pnpm install`: install tooling and Git hooks.
-- `pnpm lint`: actionlint, ShellCheck, yamllint and markdownlint.
+- `pnpm lint`: actionlint, ShellCheck, yamllint, markdownlint, ESLint (JSON and JavaScript) and Ruff.
 - `pnpm format`: apply shfmt and Prettier. `pnpm format:check` only checks.
 - `pnpm test`: run the Bats tests.
 
