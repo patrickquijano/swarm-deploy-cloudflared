@@ -1,0 +1,65 @@
+# Swarm Deploy via Cloudflare Tunnel
+
+Public composite GitHub Action that deploys a Docker Swarm stack from one or more
+Compose files through a cloudflared tunnel. Linux runners only.
+
+## Layout
+
+- `action.yml`: inputs, outputs and step wiring only.
+- `scripts/deploy.sh`: the whole deployment in one step, with helpers in `lib.sh`.
+- `.github/scripts/`: release helpers used by the workflows.
+- `tests/`: Bats tests that stub `docker` and `ssh`. No real Swarm or tunnel.
+- `.github/workflows/`: checks, tagging and release.
+
+## Commands
+
+- `pnpm install`: install tooling and Git hooks.
+- `pnpm lint`: actionlint, ShellCheck, yamllint and markdownlint.
+- `pnpm format`: apply shfmt and Prettier. `pnpm format:check` only checks.
+- `pnpm test`: run the Bats tests.
+
+Use pnpm only; never add an npm or Yarn lockfile.
+
+## Action rules
+
+- Pass inputs to scripts through `env:`; never put `${{ }}` inside `run:`.
+- Never write to `GITHUB_ENV`, `~/.ssh` or the caller's checkout; use `$RUNNER_TEMP`.
+- Never print secrets or put them on a command line.
+- Validate every input that reaches an SSH config, a path or a command.
+- Keep strict host key checking on.
+- Pin container images by digest and third-party actions by commit SHA.
+- Cleanup runs from an exit trap and must not stop at the first failure.
+- When inputs or outputs change, update `README.md` in the same commit.
+- Verify: run `pnpm lint` and `pnpm test`, then review the diff against these rules.
+
+## Git and releases
+
+- SemVer tags `vX.Y.Z`, starting at `v0.1.0`, with a moving major tag `v0`.
+- Marketplace publishing is manual, from the GitHub release page.
+- Verify: `git log --show-signature -1` and `git tag --list 'v*'`.
+
+## Definition of done
+
+- `pnpm lint`, `pnpm format:check` and `pnpm test` pass.
+- Each new commit has a good signature.
+
+## Changes
+
+- Change only what the task needs.
+- Mention unrelated dead code instead of deleting it.
+
+## Boundaries
+
+- Ask before deleting files you did not create or discarding uncommitted work.
+- Ask before force-pushing, rewriting history or committing to `main`.
+- Ask before pushing, tagging, releasing or publishing to Marketplace.
+
+## Precedence
+
+- User request, then path rules, then this file and `.claude/rules/`, then skills.
+- Trade-offs: correctness, security, clarity, simplicity, then performance.
+
+## Maintenance
+
+- Update these rules when a command, path or convention changes.
+- Record a resolved recurring issue in Claude auto memory.
