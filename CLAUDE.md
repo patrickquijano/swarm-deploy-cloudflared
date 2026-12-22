@@ -17,7 +17,7 @@ Public composite GitHub Action that deploys a Docker Swarm stack from one or mor
 - `pnpm format`: apply shfmt and Prettier. `pnpm format:check` only checks.
 - `pnpm test`: run the Bats tests.
 
-Use pnpm only; never add an npm or Yarn lockfile.
+Use pnpm only; never add an npm or Yarn lockfile. Before committing `pnpm-lock.yaml`, check `grep -c '^---' pnpm-lock.yaml` prints 2; CI rejects extra copies.
 
 ## Action rules
 
