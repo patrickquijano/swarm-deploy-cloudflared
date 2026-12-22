@@ -1,11 +1,8 @@
 # Swarm Deploy via Cloudflare Tunnel
 
-Deploy a Docker Swarm stack from one or more Compose files through a
-cloudflared tunnel.
+Deploy a Docker Swarm stack from one or more Compose files through a cloudflared tunnel.
 
-The action connects to a Swarm manager over SSH through Cloudflare Tunnel,
-forwards its Docker socket to the runner, runs `docker stack deploy` and waits
-for every service to converge. The manager needs no public SSH port.
+The action connects to a Swarm manager over SSH through Cloudflare Tunnel, forwards its Docker socket to the runner, runs `docker stack deploy` and waits for every service to converge. The manager needs no public SSH port.
 
 ## Contents
 
@@ -25,24 +22,19 @@ for every service to converge. The manager needs no public SSH port.
 
 Runner:
 
-- Linux with `docker`, OpenSSH `ssh` and `timeout`. GitHub-hosted Ubuntu
-  runners have all three.
+- Linux with `docker`, OpenSSH `ssh` and `timeout`. GitHub-hosted Ubuntu runners have all three.
 
 Swarm manager:
 
 - The SSH user can use the Docker socket. This access is equivalent to root.
-- `sshd` allows stream local forwarding (`AllowStreamLocalForwarding`, on by
-  default).
+- `sshd` allows stream local forwarding (`AllowStreamLocalForwarding`, on by default).
 
 Cloudflare:
 
-- A tunnel with a public hostname that points to the manager's SSH service,
-  such as `ssh://localhost:22`.
-- If an Access application protects the hostname, a service token and a
-  Service Auth policy that accepts it.
+- A tunnel with a public hostname that points to the manager's SSH service, such as `ssh://localhost:22`.
+- If an Access application protects the hostname, a service token and a Service Auth policy that accepts it.
 
-To get the `ssh-known-hosts` value, run this on the manager and replace the
-example hostname with your `ssh-host`:
+To get the `ssh-known-hosts` value, run this on the manager and replace the example hostname with your `ssh-host`:
 
 ```bash
 echo "ssh.example.com $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
@@ -102,26 +94,19 @@ jobs:
 ## Behavior
 
 - Compose files must work with `docker stack deploy`.
-- `env-vars` values are used as written, one line each, without quote
-  processing. Names used by the runner or Docker, such as `PATH` or
-  `DOCKER_HOST`, are refused.
-- For multiline values, write a file in an earlier step and reference it from a
-  Compose `secrets` or `configs` entry.
-- The run fails if a service rolls back or pauses its update, or if any service
-  in the stack has not reached its replica count before the timeout.
+- `env-vars` values are used as written, one line each, without quote processing. Names used by the runner or Docker, such as `PATH` or `DOCKER_HOST`, are refused.
+- For multiline values, write a file in an earlier step and reference it from a Compose `secrets` or `configs` entry.
+- The run fails if a service rolls back or pauses its update, or if any service in the stack has not reached its replica count before the timeout.
 - Services that are no longer in the Compose files are not removed.
-- To wait for a rollback instead of a stopped update, set
-  `deploy.update_config.failure_action: rollback` in your Compose file.
+- To wait for a rollback instead of a stopped update, set `deploy.update_config.failure_action: rollback` in your Compose file.
 
 ## Security
 
 - Store keys, tokens and passwords as GitHub secrets.
 - Host key checking is always on.
-- Keys and the registry login live in a private temporary directory that is
-  removed when the step ends. Nothing is written to `~/.ssh` or your checkout.
+- Keys and the registry login live in a private temporary directory that is removed when the step ends. Nothing is written to `~/.ssh` or your checkout.
 - The `cloudflared` image is pinned by digest.
-- The action needs no `GITHUB_TOKEN` permissions of its own. To pull from
-  GHCR, pass a token with `packages: read` as `registry-password`.
+- The action needs no `GITHUB_TOKEN` permissions of its own. To pull from GHCR, pass a token with `packages: read` as `registry-password`.
 
 ## Development
 
@@ -134,13 +119,11 @@ pnpm format:check
 pnpm test
 ```
 
-Linting and formatting also need `actionlint`, `shellcheck`, `shfmt` and
-`yamllint` on your `PATH`.
+Linting and formatting also need `actionlint`, `shellcheck`, `shfmt` and `yamllint` on your `PATH`.
 
 ## Support
 
-Report problems in
-[GitHub issues](https://github.com/patrickquijano/swarm-deploy-cloudflared/issues).
+Report problems in [GitHub issues](https://github.com/patrickquijano/swarm-deploy-cloudflared/issues).
 
 ## License
 

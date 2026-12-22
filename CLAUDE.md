@@ -1,7 +1,6 @@
 # Swarm Deploy via Cloudflare Tunnel
 
-Public composite GitHub Action that deploys a Docker Swarm stack from one or more
-Compose files through a cloudflared tunnel. Linux runners only.
+Public composite GitHub Action that deploys a Docker Swarm stack from one or more Compose files through a cloudflared tunnel. Linux runners only.
 
 ## Layout
 

@@ -10,7 +10,10 @@ rules:
   comments:
     min-spaces-from-content: 1
   document-start: disable
-  line-length:
-    max: 120
+  indentation:
+    spaces: 2
+  line-length: disable
+  quoted-strings:
+    required: only-when-needed
   truthy:
     check-keys: false

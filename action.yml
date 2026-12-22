@@ -20,11 +20,11 @@ inputs:
   cf-access-client-id:
     description: Cloudflare Access service token ID, if the application is protected
     required: false
-    default: ""
+    default: ''
   cf-access-client-secret:
     description: Cloudflare Access service token secret, if the application is protected
     required: false
-    default: ""
+    default: ''
   stack-name:
     description: Name of the stack to deploy
     required: true
@@ -39,19 +39,19 @@ inputs:
   env-vars:
     description: KEY=VALUE lines made available to Compose interpolation
     required: false
-    default: ""
+    default: ''
   registry:
     description: Registry to log in to, such as ghcr.io. Empty means Docker Hub
     required: false
-    default: ""
+    default: ''
   registry-username:
     description: Registry user name
     required: false
-    default: ""
+    default: ''
   registry-password:
     description: Registry password or token
     required: false
-    default: ""
+    default: ''
   docker-socket:
     description: Path of the Docker socket on the Swarm manager
     required: false
@@ -59,7 +59,7 @@ inputs:
   timeout:
     description: Seconds to wait for the deployment to converge
     required: false
-    default: "600"
+    default: '600'
 outputs:
   services:
     description: Space separated names of the services in the stack
