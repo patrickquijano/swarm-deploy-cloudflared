@@ -1,0 +1,4 @@
+node_modules/
+.husky/_/
+.remember/
+__pycache__/

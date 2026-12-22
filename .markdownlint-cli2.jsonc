@@ -1,0 +1,8 @@
+{
+  "config": {
+    "extends": "markdownlint/style/prettier",
+    "MD013": false,
+  },
+  "gitignore": true,
+  "ignores": [".husky/_/"],
+}

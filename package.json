@@ -1,0 +1,24 @@
+{
+  "name": "swarm-deploy-cloudflared",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "bats": "1.13.0",
+    "husky": "9.1.7",
+    "markdownlint-cli2": "0.25.0",
+    "prettier": "3.10.3"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "lint": "pnpm lint:actions && pnpm lint:shell && pnpm lint:yaml && pnpm lint:markdown",
+    "lint:actions": "actionlint",
+    "lint:shell": "shellcheck -x scripts/*.sh .github/scripts/*.sh tests/*.bats",
+    "lint:yaml": "yamllint --strict .",
+    "lint:markdown": "markdownlint-cli2 \"**/*.md\"",
+    "format": "prettier --write . && shfmt --write scripts .github/scripts tests",
+    "format:check": "prettier --check . && shfmt --diff scripts .github/scripts tests",
+    "test": "bats tests"
+  }
+}

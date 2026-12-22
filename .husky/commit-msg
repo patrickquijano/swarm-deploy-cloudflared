@@ -1,0 +1,1 @@
+python3 .husky/commit_msg.py "$@"
