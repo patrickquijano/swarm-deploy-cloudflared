@@ -24,8 +24,8 @@
     "lint:markdown": "markdownlint-cli2 \"**/*.md\"",
     "lint:eslint": "eslint .",
     "lint:python": "ruff check .",
-    "format": "prettier --write . && shfmt --write scripts .github/scripts tests",
-    "format:check": "prettier --check . && shfmt --diff scripts .github/scripts tests",
+    "format": "prettier --write . && shfmt --write scripts .github/scripts tests && ruff format .",
+    "format:check": "prettier --check . && shfmt --diff scripts .github/scripts tests && ruff format --check .",
     "test": "bats tests"
   }
 }

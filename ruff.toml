@@ -1,3 +1,4 @@
+line-length = 120
 extend-exclude = [".husky/_/", ".remember/", "node_modules/"]
 
 [lint.per-file-ignores]
