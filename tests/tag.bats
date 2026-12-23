@@ -67,9 +67,19 @@ commit() {
 @test "a commit with nothing to release gets no tag" {
     git tag v0.1.0
     commit 'docs: explain it'
+    export RELEASED=yes
     run bash "$script"
     [ "$status" -eq 0 ]
-    [[ $output == *"Nothing to release"* ]]
+    [[ $output == *"already released"* ]]
     [ "$(git tag --list)" = v0.1.0 ]
-    [ ! -s "$LOG" ]
+    run ! grep -q 'workflow run' "$LOG"
+}
+
+@test "a later commit starts a release that never started" {
+    git tag v0.1.0
+    commit 'docs: explain it'
+    run bash "$script"
+    [ "$status" -eq 0 ]
+    [ "$(git tag --list)" = v0.1.0 ]
+    grep -qx 'gh workflow run release.yml --ref v0.1.0' "$LOG"
 }
