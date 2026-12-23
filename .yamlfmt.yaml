@@ -1,0 +1,3 @@
+# pnpm owns its lockfile; yamlfmt drops the leading document marker.
+exclude:
+  - pnpm-lock.yaml
