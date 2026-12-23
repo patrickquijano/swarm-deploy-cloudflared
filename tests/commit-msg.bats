@@ -131,3 +131,13 @@ hook() {
     [[ $output == *"Signing Setup:"* ]]
     [[ $output != *"Signed:"* ]]
 }
+
+@test "commitlint rejects a body or a footer" {
+    root=$BATS_TEST_DIRNAME/..
+    for message in $'fix: repair it\n\nbecause' $'fix: repair it\n\nBREAKING CHANGE: renamed'; do
+        run "$root/node_modules/.bin/commitlint" --cwd "$root" <<< "$message"
+        [ "$status" -ne 0 ]
+    done
+    run "$root/node_modules/.bin/commitlint" --cwd "$root" <<< 'fix!: repair it'
+    [ "$status" -eq 0 ]
+}

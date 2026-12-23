@@ -6,7 +6,7 @@ description: Conventional Commits and Conventional Branch rules for commit messa
 
 ## Commits
 
-The `commit-msg` hook checks format, header length, `Co-` trailers, mood and signing setup; the other rules are manual.
+The `commit-msg` hook checks format, header length, that there is no body or footer, `Co-` trailers, mood and signing setup; the other rules are manual.
 
 - Conventional Commits: `<type>(<optional scope>): <subject>`.
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
