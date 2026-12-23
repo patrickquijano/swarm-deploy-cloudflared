@@ -32,7 +32,7 @@ unset "${!INPUT_@}"
 
 [ "$(uname -s)" = Linux ] || fail "Runner" "This action supports Linux runners only."
 for tool in docker ssh timeout; do
-	command -v "$tool" >/dev/null || fail "Runner" "The runner has no $tool command."
+    command -v "$tool" > /dev/null || fail "Runner" "The runner has no $tool command."
 done
 
 validate_name ssh-host "$ssh_host" '^[A-Za-z0-9][A-Za-z0-9.-]*$'
@@ -44,31 +44,31 @@ validate_name timeout "$timeout_seconds" '^[1-9][0-9]{0,4}$'
 require ssh-private-key "$ssh_private_key"
 require ssh-known-hosts "$ssh_known_hosts"
 if [ -n "$cf_client_id$cf_client_secret" ]; then
-	require cf-access-client-id "$cf_client_id"
-	require cf-access-client-secret "$cf_client_secret"
-	[[ $cf_client_id$cf_client_secret != *[$'\r\n']* ]] || fail "Inputs" "A Cloudflare Access token input holds a newline."
+    require cf-access-client-id "$cf_client_id"
+    require cf-access-client-secret "$cf_client_secret"
+    [[ $cf_client_id$cf_client_secret != *[$'\r\n']* ]] || fail "Inputs" "A Cloudflare Access token input holds a newline."
 fi
 validate_name registry "$registry" '^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$'
 login=true
 if [ -z "$registry_username$registry_password" ]; then
-	# Docker Hub is the default, and the others serve public images only.
-	case $registry in
-	docker.io | mcr.microsoft.com | lscr.io | registry.k8s.io) login=false ;;
-	esac
+    # Docker Hub is the default, and the others serve public images only.
+    case $registry in
+        docker.io | mcr.microsoft.com | lscr.io | registry.k8s.io) login=false ;;
+    esac
 fi
 if [ "$login" = true ]; then
-	require registry-username "$registry_username"
-	require registry-password "$registry_password"
+    require registry-username "$registry_username"
+    require registry-password "$registry_password"
 fi
 
 cd -- "$working_directory" || fail "Inputs" "Input working-directory does not exist."
 compose_args=()
 while IFS= read -r file || [ -n "$file" ]; do
-	file=${file%$'\r'}
-	[ -n "$file" ] || continue
-	[ -f "$file" ] || fail "Compose files" "Not found: $file"
-	compose_args+=(--compose-file "$file")
-done <<<"$compose_files"
+    file=${file%$'\r'}
+    [ -n "$file" ] || continue
+    [ -f "$file" ] || fail "Compose files" "Not found: $file"
+    compose_args+=(--compose-file "$file")
+done <<< "$compose_files"
 [ ${#compose_args[@]} -gt 0 ] || fail "Compose files" "Input compose-files names no file."
 
 with_env_vars "$env_vars" true
@@ -78,57 +78,74 @@ socket=$work/docker.sock
 label=swarm-deploy=${work##*.}
 services=()
 child=
+stop_token=
 
 # Bash runs a trap only between foreground commands, so anything slow runs in the
 # background. The explicit redirect keeps the caller's standard input.
 run() {
-	local rc=0
-	"$@" <&0 &
-	child=$!
-	wait "$child" || rc=$?
-	child=
-	return "$rc"
+    local rc=0
+    "$@" <&0 &
+    child=$!
+    wait "$child" || rc=$?
+    child=
+    return "$rc"
+}
+
+# The runner would read a "::" line from the server as a workflow command.
+quoted() {
+    local rc=0
+    stop_token=swarm-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    printf '::stop-commands::%s\n' "$stop_token"
+    "$@" || rc=$?
+    resume_commands
+    return "$rc"
+}
+
+resume_commands() {
+    [ -z "$stop_token" ] || printf '\n::%s::\n' "$stop_token"
+    stop_token=
 }
 
 # A private client config keeps the registry login off anything the runner shares.
 remote=(env -u DOCKER_CONTEXT -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH "DOCKER_CONFIG=$work/config" docker -H "unix://$socket")
 
 write_summary() {
-	local result=$1 listing
-	[ -n "${GITHUB_STEP_SUMMARY-}" ] || return 0
-	listing=
-	# A cancelled step has seconds left, too few to ask the manager.
-	if [ "$result" != cancelled ] && { [ -S "$socket" ] || [ ${#services[@]} -gt 0 ]; }; then
-		listing=$(timeout 60 "${remote[@]}" stack services --format '| {{.Name}} | {{.Replicas}} |' "$stack_name" 2>/dev/null) || listing=
-	fi
-	{
-		printf '### Deploy of %s: %s\n' "$stack_name" "$result"
-		[ -z "$listing" ] || printf '\n| Service | Replicas |\n| --- | --- |\n%s\n' "$listing"
-	} >>"$GITHUB_STEP_SUMMARY"
+    local result=$1 listing
+    [ -n "${GITHUB_STEP_SUMMARY-}" ] || return 0
+    listing=
+    # A cancelled step has seconds left, too few to ask the manager.
+    if [ "$result" != cancelled ] && { [ -S "$socket" ] || [ ${#services[@]} -gt 0 ]; }; then
+        listing=$(timeout 60 "${remote[@]}" stack services --format '| {{.Name}} | {{.Replicas}} |' "$stack_name" 2> /dev/null) || listing=
+    fi
+    {
+        printf '### Deploy of %s: %s\n' "$stack_name" "$result"
+        [ -z "$listing" ] || printf '\n| Service | Replicas |\n| --- | --- |\n%s\n' "$listing"
+    } >> "$GITHUB_STEP_SUMMARY"
 }
 
 # Every step of the cleanup may find nothing to undo, so none may stop the rest.
 cleanup() {
-	local status=$? leftovers result=failed
-	set +e
-	# A second signal, such as the runner's TERM after INT, must not cut this short.
-	trap '' INT TERM
-	[ -z "$child" ] || kill "$child" 2>/dev/null
-	# The key and the token are not needed past this point, so they go first.
-	rm -f "$work/id" "$work/cloudflared.env"
-	# Later tunnel errors land in the log too, not only a failed connect.
-	if [ "$status" -ne 0 ] && [ -s "$work/ssh.log" ]; then cat "$work/ssh.log"; fi
-	case $status in
-	0) result=succeeded ;;
-	130 | 143) result=cancelled ;;
-	esac
-	write_summary "$result"
-	[ ! -S "$work/control" ] || ssh -F "$work/ssh_config" -O exit swarm >/dev/null 2>&1
-	leftovers=$(timeout 60 docker ps --all --quiet --filter "label=$label" 2>/dev/null)
-	# shellcheck disable=SC2086 # one argument per container ID
-	[ -z "$leftovers" ] || timeout 60 docker rm --force $leftovers >/dev/null 2>&1
-	rm -rf "$work"
-	exit "$status"
+    local status=$? leftovers result=failed
+    set +e
+    # A second signal, such as the runner's TERM after INT, must not cut this short.
+    trap '' INT TERM
+    [ -z "$child" ] || kill "$child" 2> /dev/null
+    resume_commands
+    # The key and the token are not needed past this point, so they go first.
+    rm -f "$work/id" "$work/cloudflared.env"
+    # Later tunnel errors land in the log too, not only a failed connect.
+    if [ "$status" -ne 0 ] && [ -s "$work/ssh.log" ]; then quoted cat "$work/ssh.log"; fi
+    case $status in
+        0) result=succeeded ;;
+        130 | 143) result=cancelled ;;
+    esac
+    write_summary "$result"
+    [ ! -S "$work/control" ] || ssh -F "$work/ssh_config" -O exit swarm > /dev/null 2>&1
+    leftovers=$(timeout 60 docker ps --all --quiet --filter "label=$label" 2> /dev/null)
+    # shellcheck disable=SC2086 # one argument per container ID
+    [ -z "$leftovers" ] || timeout 60 docker rm --force $leftovers > /dev/null 2>&1
+    rm -rf "$work"
+    exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -136,17 +153,17 @@ trap 'exit 143' TERM
 
 mkdir "$work/config"
 # With no entry here, docker login may pick a credential helper on the host.
-printf '%s\n' '{"auths":{"placeholder.invalid":{}}}' >"$work/config/config.json"
-printf '%s\n' "${ssh_private_key//$'\r'/}" >"$work/id"
-printf '%s\n' "${ssh_known_hosts//$'\r'/}" >"$work/known_hosts"
-: >"$work/cloudflared.env"
+printf '%s\n' '{"auths":{"placeholder.invalid":{}}}' > "$work/config/config.json"
+printf '%s\n' "${ssh_private_key//$'\r'/}" > "$work/id"
+printf '%s\n' "${ssh_known_hosts//$'\r'/}" > "$work/known_hosts"
+: > "$work/cloudflared.env"
 if [ -n "$cf_client_id" ]; then
-	# An env file keeps the service token off every command line.
-	printf 'TUNNEL_SERVICE_TOKEN_ID=%s\nTUNNEL_SERVICE_TOKEN_SECRET=%s\n' \
-		"$cf_client_id" "$cf_client_secret" >"$work/cloudflared.env"
+    # An env file keeps the service token off every command line.
+    printf 'TUNNEL_SERVICE_TOKEN_ID=%s\nTUNNEL_SERVICE_TOKEN_SECRET=%s\n' \
+        "$cf_client_id" "$cf_client_secret" > "$work/cloudflared.env"
 fi
 
-cat >"$work/ssh_config" <<EOF
+cat > "$work/ssh_config" << EOF
 Host swarm
     HostName $ssh_host
     User $ssh_username
@@ -163,38 +180,38 @@ Host swarm
 EOF
 
 echo "::group::Open the tunnel"
-run timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" >/dev/null ||
-	fail "SSH tunnel" "Could not pull the cloudflared image."
+run timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" > /dev/null ||
+    fail "SSH tunnel" "Could not pull the cloudflared image."
 # The background client must not hold the step's output open, so it logs to a file.
 if ! run timeout 120 ssh -F "$work/ssh_config" -f -N -M -o ExitOnForwardFailure=yes \
-	-L "$socket:$docker_socket" swarm >"$work/ssh.log" 2>&1; then
-	fail "SSH tunnel" "Could not connect. Check the tunnel, the Access token, the key and the pinned host key."
+    -L "$socket:$docker_socket" swarm > "$work/ssh.log" 2>&1; then
+    fail "SSH tunnel" "Could not connect. Check the tunnel, the Access token, the key and the pinned host key."
 fi
-run timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}' >"$work/out" ||
-	fail "Swarm manager" "Could not reach Docker. Check the SSH user's access to $docker_socket."
-state=$(<"$work/out")
+run timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}' > "$work/out" ||
+    fail "Swarm manager" "Could not reach Docker. Check the SSH user's access to $docker_socket."
+state=$(< "$work/out")
 [ "$state" = "active true" ] || fail "Swarm manager" "The host is not a Swarm manager."
 echo "::endgroup::"
 
 if [ "$login" = true ]; then
-	# Without a registry argument Docker logs in to Docker Hub.
-	[ "$registry" != docker.io ] || registry=
-	run timeout 60 "${remote[@]}" login ${registry:+"$registry"} --username "$registry_username" --password-stdin \
-		<<<"$registry_password" >/dev/null || fail "Registry login" "The registry refused the login."
+    # Without a registry argument Docker logs in to Docker Hub.
+    [ "$registry" != docker.io ] || registry=
+    run timeout 60 "${remote[@]}" login ${registry:+"$registry"} --username "$registry_username" --password-stdin \
+        <<< "$registry_password" > /dev/null || fail "Registry login" "The registry refused the login."
 fi
 
 # A failed update status counts only when it started during this deployment.
 status_format='{{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.StartedAt}}{{end}}'
-: >"$work/before"
+: > "$work/before"
 # A stack that does not exist yet lists nothing and succeeds.
-run timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name" >"$work/out" ||
-	fail "Baseline" "Could not list the services of $stack_name."
-existing=$(<"$work/out")
+run timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name" > "$work/out" ||
+    fail "Baseline" "Could not list the services of $stack_name."
+existing=$(< "$work/out")
 for name in $existing; do
-	run timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" >"$work/out" ||
-		fail "Baseline" "Could not inspect the service $name."
-	before=$(<"$work/out")
-	printf '%s %s\n' "$name" "$before" >>"$work/before"
+    run timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" > "$work/out" ||
+        fail "Baseline" "Could not inspect the service $name."
+    before=$(< "$work/out")
+    printf '%s %s\n' "$name" "$before" >> "$work/before"
 done
 
 deadline=$(($(date +%s) + timeout_seconds))
@@ -202,51 +219,51 @@ deadline=$(($(date +%s) + timeout_seconds))
 echo "::group::Deploy $stack_name"
 # run starts a subshell for the variables, and exec turns that same process into
 # the one that cleanup stops.
-run load_env_vars "$env_vars" exec timeout "$timeout_seconds" "${remote[@]}" stack deploy --detach=false \
-	--with-registry-auth "${compose_args[@]}" "$stack_name" || {
-		run timeout 60 "${remote[@]}" stack ps --no-trunc "$stack_name" || true
-		fail "Deploy" "docker stack deploy failed or timed out."
-	}
+quoted run load_env_vars "$env_vars" exec timeout "$timeout_seconds" "${remote[@]}" stack deploy --detach=false \
+    --with-registry-auth "${compose_args[@]}" "$stack_name" || {
+        quoted run timeout 60 "${remote[@]}" stack ps --no-trunc "$stack_name" || true
+        fail "Deploy" "docker stack deploy failed or timed out."
+    }
 echo "::endgroup::"
 
 show_tasks() {
-	run timeout 60 "${remote[@]}" service ps --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}' "$1" || true
+    quoted run timeout 60 "${remote[@]}" service ps --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}' "$1" || true
 }
 
 echo "::group::Verify convergence"
 while :; do
-	run timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name" >"$work/out" ||
-		fail "Verify" "Could not list the services of $stack_name."
-	listing=$(<"$work/out")
-	services=()
-	pending=()
-	while read -r name replicas; do
-		[ -n "$name" ] || continue
-		services+=("$name")
-		run timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" </dev/null >"$work/out" ||
-			fail "Verify" "Could not inspect the service $name."
-		status=$(<"$work/out")
-		case ${status%% *} in
-		updating | rollback_started) pending+=("$name") ;;
-		paused | rollback_*)
-			if ! grep -qxF -- "$name $status" "$work/before"; then
-				show_tasks "$name" </dev/null
-				fail "Update failed" "$name is ${status%% *}."
-			fi
-			converged "$replicas" || pending+=("$name")
-			;;
-		*) converged "$replicas" || pending+=("$name") ;;
-		esac
-	done <<<"$listing"
-	[ ${#services[@]} -gt 0 ] || fail "Verify" "The stack has no services."
-	[ ${#pending[@]} -gt 0 ] || break
-	if [ "$(date +%s)" -ge "$deadline" ]; then
-		for name in "${pending[@]}"; do show_tasks "$name"; done
-		fail "Not converged" "Not converged in ${timeout_seconds}s: ${pending[*]}"
-	fi
-	run sleep "$poll_interval"
+    run timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name" > "$work/out" ||
+        fail "Verify" "Could not list the services of $stack_name."
+    listing=$(< "$work/out")
+    services=()
+    pending=()
+    while read -r name replicas; do
+        [ -n "$name" ] || continue
+        services+=("$name")
+        run timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null > "$work/out" ||
+            fail "Verify" "Could not inspect the service $name."
+        status=$(< "$work/out")
+        case ${status%% *} in
+            updating | rollback_started) pending+=("$name") ;;
+            paused | rollback_*)
+                if ! grep -qxF -- "$name $status" "$work/before"; then
+                    show_tasks "$name" < /dev/null
+                    fail "Update failed" "$name is ${status%% *}."
+                fi
+                converged "$replicas" || pending+=("$name")
+                ;;
+            *) converged "$replicas" || pending+=("$name") ;;
+        esac
+    done <<< "$listing"
+    [ ${#services[@]} -gt 0 ] || fail "Verify" "The stack has no services."
+    [ ${#pending[@]} -gt 0 ] || break
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+        for name in "${pending[@]}"; do show_tasks "$name"; done
+        fail "Not converged" "Not converged in ${timeout_seconds}s: ${pending[*]}"
+    fi
+    run sleep "$poll_interval"
 done
 printf '%s\n' "$listing"
 echo "::endgroup::"
 
-printf 'services=%s\n' "${services[*]}" >>"${GITHUB_OUTPUT:-/dev/null}"
+printf 'services=%s\n' "${services[*]}" >> "${GITHUB_OUTPUT:-/dev/null}"

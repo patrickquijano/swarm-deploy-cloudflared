@@ -498,3 +498,28 @@ if [ -n "${HOLD_DEPLOY-}" ] && [[ $* == *"stack deploy"* ]]; then echo $$ > "$HO
     [ -z "$(ls -A "$RUNNER_TEMP")" ]
     grep -q 'cancelled' "$GITHUB_STEP_SUMMARY"
 }
+
+# Fails unless line $1 of the output sits inside a stop-commands block.
+inside_stop_commands() {
+    awk -v wanted="$1" '
+        /^::stop-commands::/ { token = substr($0, 18); next }
+        token != "" && $0 == "::" token "::" { token = ""; next }
+        index($0, wanted) { found = 1; if (token == "") exit 1 }
+        END { if (!found) exit 1 }
+    ' <<< "$output"
+}
+
+@test "the SSH log cannot issue workflow commands" {
+    export SSH_STATUS=255 SSH_SAYS='::add-mask::from-the-server'
+    deploy
+    [ "$status" -eq 1 ]
+    inside_stop_commands '::add-mask::from-the-server'
+    [[ $output == *"::error title=SSH tunnel::"* ]]
+}
+
+@test "task errors cannot issue workflow commands" {
+    export FAIL_ON='*stack deploy*'
+    deploy
+    [ "$status" -eq 1 ]
+    inside_stop_commands 'no such image'
+}
