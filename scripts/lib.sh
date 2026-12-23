@@ -17,6 +17,11 @@ validate_name() {
     [[ $value =~ $pattern ]] || fail "Inputs" "Input $label has a value that is not allowed. Check its format and range."
 }
 
+# The server names the services, and a name reaches messages and command lines.
+check_service_name() {
+    [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || fail "Services" "The server sent a service name that is not allowed."
+}
+
 # Runs a command with each KEY=VALUE line exported for Compose interpolation.
 # Values are taken verbatim. Call it only in a subshell: the command is already
 # expanded, so no line can then change a variable of the calling script.

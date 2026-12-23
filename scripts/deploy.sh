@@ -238,6 +238,7 @@ guarded timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_na
     fail "Baseline" "Could not list the services of $stack_name."
 existing=$(< "$work/out")
 for name in $existing; do
+    check_service_name "$name"
     guarded timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" > "$work/out" ||
         fail "Baseline" "Could not inspect the service $name."
     before=$(< "$work/out")
@@ -269,6 +270,7 @@ while :; do
     pending=()
     while read -r name replicas; do
         [ -n "$name" ] || continue
+        check_service_name "$name"
         services+=("$name")
         guarded timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null > "$work/out" ||
             fail "Verify" "Could not inspect the service $name."

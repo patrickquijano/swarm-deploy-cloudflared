@@ -584,7 +584,8 @@ if [[ $* == *" -f -N -M "* ]]; then sleep 8 > /dev/null 2>&1 & fi
 
 @test "the final service listing cannot issue workflow commands" {
     cat >> "$stubs/docker" << 'EOF'
-case "$*" in *"{{.Name}} {{.Replicas}}"*) echo '::add-mask::in-listing 1/1' ;; esac
+# A name is checked, so the text rides in the replica column, after a carriage return.
+case "$*" in *"{{.Name}} {{.Replicas}}"*) printf 'demo_job 1/1 \r::add-mask::in-listing\n' ;; esac
 EOF
     deploy
     [ "$status" -eq 0 ]
@@ -696,4 +697,19 @@ EOF
         sleep 0.1
     done
     run ! kill -0 "$job"
+}
+
+@test "a service name from the server cannot add a line to the log" {
+    cat >> "$stubs/docker" << 'EOF'
+# BAD_FOR is a glob over the arguments: that listing also names a hostile service.
+if [[ $* == ${BAD_FOR-} ]]; then printf 'x\r::add-mask::from-name 0/1\n'; fi
+EOF
+    for BAD_FOR in '*{{.Name}} demo' '*{{.Replicas}} demo'; do
+        export BAD_FOR
+        : > "$LOG"
+        deploy
+        [ "$status" -eq 1 ]
+        [[ $output == *"service name that is not allowed"* ]] || return 1
+        [[ $output != *from-name* ]] || return 1
+    done
 }
