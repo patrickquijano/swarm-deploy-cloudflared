@@ -54,6 +54,7 @@ major_on_remote() {
     release v0.1.0
     [ "$status" -eq 0 ]
     grep -q 'gh release create v0.1.0 .*--latest=false' "$LOG"
+    [[ $output == *"v0 stays where it is"* ]]
     [ -z "$(major_on_remote)" ]
 }
 

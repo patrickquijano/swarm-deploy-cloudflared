@@ -19,6 +19,8 @@ fi
 if [ "$(newest "$major.*")" = "$TAG" ]; then
     git tag --force "$major" "refs/tags/$TAG^{commit}"
     git push --force origin "refs/tags/$major"
+else
+    echo "$major stays where it is: $TAG is not the newest $major release."
 fi
 
 {
