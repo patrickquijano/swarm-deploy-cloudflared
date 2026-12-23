@@ -18,8 +18,24 @@ setup() {
     cat > "$stubs/docker" << 'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$LOG"
+phase=before
+if grep -q "stack deploy" "$LOG" && [[ $* != *"stack deploy"* ]]; then phase=after; fi
+# FAIL_ON is a glob over the arguments; FAIL_WHEN limits it to one side of the deploy.
+# shellcheck disable=SC2053
+if [ -n "${FAIL_ON-}" ] && [[ $* == $FAIL_ON ]] && [ "${FAIL_WHEN:-$phase}" = "$phase" ]; then
+    exit 1
+fi
+if [ -n "${HOLD-}" ] && [[ $* == *"{{.Name}} | {{.Replicas}}"* ]]; then
+    : > "$HOLD/reached"
+    for _ in {1..100}; do
+        [ ! -e "$HOLD/release" ] || break
+        sleep 0.1
+    done
+fi
 case "$*" in
-    *"info --format"*) echo "active true" ;;
+    *"ps --all"*) echo "${LEFTOVERS-}" ;;
+    *"stack ps"*) echo "demo_web.1 Rejected: no such image" ;;
+    *"info --format"*) echo "${SWARM_STATE:-active true}" ;;
     *"stack deploy"*) echo "IMAGE_TAG=${IMAGE_TAG-} KEY=${INPUT_SSH_PRIVATE_KEY-unset} services=${services-}" >> "$LOG" ;;
     *"{{.Name}} {{.Replicas}}"*) echo "demo_web $REPLICAS" ;;
     *"stack services"*"{{.Name}}"*) echo demo_web ;;
@@ -28,7 +44,16 @@ case "$*" in
         if grep -q "stack deploy" "$LOG" && [ -n "$UPDATE_STATE" ]; then echo "$UPDATE_STATE now"; fi ;;
 esac
 EOF
-    printf '#!/usr/bin/env bash\necho "ssh $*" >> "$LOG"\n' > "$stubs/ssh"
+    cat > "$stubs/ssh" << 'EOF'
+#!/usr/bin/env bash
+echo "ssh $*" >> "$LOG"
+# Keep what the script wrote for ssh, because the cleanup removes it.
+if [ "$1" = -F ] && [ -f "$(dirname "$2")/cloudflared.env" ]; then
+    cp "$2" "$(dirname "$2")/cloudflared.env" "$BATS_TEST_TMPDIR/"
+fi
+if [ -n "${SSH_SAYS-}" ]; then echo "$SSH_SAYS" >&2; fi
+exit "${SSH_STATUS:-0}"
+EOF
     printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$stubs/timeout"
     printf '#!/usr/bin/env bash\necho Linux\n' > "$stubs/uname"
     chmod +x "$stubs"/*
@@ -183,6 +208,121 @@ deploy() {
     deploy
     [ "$status" -eq 1 ]
     [[ $output == *"rollback_completed"* ]]
+}
+
+@test "a failed image pull is named" {
+    export FAIL_ON='pull *'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not pull the cloudflared image"* ]]
+    run ! grep -q '^ssh ' "$LOG"
+}
+
+@test "a failed tunnel shows the SSH log" {
+    export SSH_STATUS=255 SSH_SAYS='tunnel-handshake-refused'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not connect"*"tunnel-handshake-refused"* ]]
+}
+
+@test "a later failure shows the SSH log too" {
+    export SSH_SAYS='channel open failed' FAIL_ON='*stack deploy*'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"channel open failed"* ]]
+}
+
+@test "an unreachable Docker stops before the deploy" {
+    export FAIL_ON='*info --format*'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not reach Docker"* ]]
+    run ! grep -q 'stack deploy' "$LOG"
+}
+
+@test "a host that is not a manager stops before the deploy" {
+    export SWARM_STATE='active false'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"not a Swarm manager"* ]]
+    run ! grep -q 'stack deploy' "$LOG"
+}
+
+@test "a refused login stops before the deploy" {
+    export INPUT_REGISTRY=ghcr.io INPUT_REGISTRY_USERNAME=bot INPUT_REGISTRY_PASSWORD=token-value
+    export FAIL_ON='* login *'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"refused the login"* ]]
+    run ! grep -q 'stack deploy' "$LOG"
+}
+
+@test "a failed service listing before the deploy stops it" {
+    export FAIL_ON='*stack services --format {{.Name}} demo' FAIL_WHEN=before
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not list the services of demo"* ]]
+    run ! grep -q 'stack deploy' "$LOG"
+}
+
+@test "a failed inspect before the deploy stops it" {
+    export FAIL_ON='*service inspect*' FAIL_WHEN=before
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not inspect the service demo_web"* ]]
+    run ! grep -q 'stack deploy' "$LOG"
+}
+
+@test "a failed deploy shows the tasks" {
+    export FAIL_ON='*stack deploy*'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"no such image"*"stack deploy failed"* ]]
+    grep -q 'stack ps --no-trunc demo$' "$LOG"
+}
+
+@test "a failed service listing after the deploy is named" {
+    export FAIL_ON='*{{.Name}} {{.Replicas}} demo' FAIL_WHEN=after
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not list the services of demo"* ]]
+}
+
+@test "a failed inspect after the deploy is named" {
+    export FAIL_ON='*service inspect*' FAIL_WHEN=after
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Could not inspect the service demo_web"* ]]
+}
+
+@test "a failing container removal still cleans up and keeps the status" {
+    export LEFTOVERS=abc123 FAIL_ON='rm --force *'
+    deploy
+    [ "$status" -eq 0 ]
+    [ -z "$(ls -A "$RUNNER_TEMP")" ]
+    grep -q 'rm --force abc123' "$LOG"
+    export REPLICAS='0/1'
+    deploy
+    [ "$status" -eq 1 ]
+    [ -z "$(ls -A "$RUNNER_TEMP")" ]
+}
+
+@test "a TERM during the summary still cleans up" {
+    export HOLD=$BATS_TEST_TMPDIR
+    bash "$root/scripts/deploy.sh" > "$BATS_TEST_TMPDIR/out" 2>&1 3>&- &
+    pid=$!
+    for _ in {1..100}; do
+        [ ! -e "$HOLD/reached" ] || break
+        sleep 0.1
+    done
+    [ -e "$HOLD/reached" ]
+    # The key and the token are already gone while the summary waits on the manager.
+    [ -z "$(find "$RUNNER_TEMP" -name id -o -name cloudflared.env)" ]
+    kill -TERM "$pid"
+    : > "$HOLD/release"
+    wait "$pid"
+    [ -z "$(ls -A "$RUNNER_TEMP")" ]
+    grep -q 'succeeded' "$GITHUB_STEP_SUMMARY"
 }
 
 @test "replica columns" {

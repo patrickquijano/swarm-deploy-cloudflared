@@ -95,12 +95,18 @@ write_summary() {
 cleanup() {
     local status=$? leftovers result=failed
     set +e
+    # A second signal, such as the runner's TERM after INT, must not cut this short.
+    trap '' INT TERM
+    # The key and the token are not needed past this point, so they go first.
+    rm -f "$work/id" "$work/cloudflared.env"
+    # Later tunnel errors land in the log too, not only a failed connect.
+    if [ "$status" -ne 0 ] && [ -s "$work/ssh.log" ]; then cat "$work/ssh.log"; fi
     [ "$status" -ne 0 ] || result=succeeded
     write_summary "$result"
     [ ! -S "$work/control" ] || ssh -F "$work/ssh_config" -O exit swarm > /dev/null 2>&1
-    leftovers=$(docker ps --all --quiet --filter "label=$label" 2> /dev/null)
+    leftovers=$(timeout 60 docker ps --all --quiet --filter "label=$label" 2> /dev/null)
     # shellcheck disable=SC2086 # one argument per container ID
-    [ -z "$leftovers" ] || docker rm --force $leftovers > /dev/null 2>&1
+    [ -z "$leftovers" ] || timeout 60 docker rm --force $leftovers > /dev/null 2>&1
     rm -rf "$work"
     exit "$status"
 }
@@ -135,11 +141,11 @@ Host swarm
 EOF
 
 echo "::group::Open the tunnel"
-timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" > /dev/null
+timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" > /dev/null ||
+    fail "SSH tunnel" "Could not pull the cloudflared image."
 # The background client must not hold the step's output open, so it logs to a file.
 if ! timeout 120 ssh -F "$work/ssh_config" -f -N -M -o ExitOnForwardFailure=yes \
     -L "$socket:$docker_socket" swarm > "$work/ssh.log" 2>&1; then
-    cat "$work/ssh.log"
     fail "SSH tunnel" "Could not connect. Check the tunnel, the Access token, the key and the pinned host key."
 fi
 state=$(timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}') ||
@@ -157,16 +163,23 @@ fi
 # A failed update status counts only when it started during this deployment.
 status_format='{{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.StartedAt}}{{end}}'
 : > "$work/before"
-existing=$(timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name" 2> /dev/null) || existing=
+# A stack that does not exist yet lists nothing and succeeds.
+existing=$(timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name") ||
+    fail "Baseline" "Could not list the services of $stack_name."
 for name in $existing; do
-    printf '%s %s\n' "$name" "$(timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name")" >> "$work/before"
+    before=$(timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name") ||
+        fail "Baseline" "Could not inspect the service $name."
+    printf '%s %s\n' "$name" "$before" >> "$work/before"
 done
 
 deadline=$(($(date +%s) + timeout_seconds))
 
 echo "::group::Deploy $stack_name"
 with_env_vars "$env_vars" timeout "$timeout_seconds" "${remote[@]}" stack deploy --detach=false --with-registry-auth \
-    "${compose_args[@]}" "$stack_name" || fail "Deploy" "docker stack deploy failed or timed out."
+    "${compose_args[@]}" "$stack_name" || {
+        timeout 60 "${remote[@]}" stack ps --no-trunc "$stack_name" || true
+        fail "Deploy" "docker stack deploy failed or timed out."
+    }
 echo "::endgroup::"
 
 show_tasks() {
@@ -175,13 +188,15 @@ show_tasks() {
 
 echo "::group::Verify convergence"
 while :; do
-    listing=$(timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name")
+    listing=$(timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name") ||
+        fail "Verify" "Could not list the services of $stack_name."
     services=()
     pending=()
     while read -r name replicas; do
         [ -n "$name" ] || continue
         services+=("$name")
-        status=$(timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null)
+        status=$(timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null) ||
+            fail "Verify" "Could not inspect the service $name."
         case ${status%% *} in
             updating | rollback_started) pending+=("$name") ;;
             paused | rollback_*)
