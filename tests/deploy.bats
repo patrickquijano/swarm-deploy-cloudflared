@@ -37,11 +37,15 @@ case "$*" in
     *"stack ps"*) echo "demo_web.1 Rejected: no such image" ;;
     *"info --format"*) echo "${SWARM_STATE:-active true}" ;;
     *"stack deploy"*) echo "IMAGE_TAG=${IMAGE_TAG-} KEY=${INPUT_SSH_PRIVATE_KEY-unset} services=${services-}" >> "$LOG" ;;
-    *"{{.Name}} {{.Replicas}}"*) echo "demo_web $REPLICAS" ;;
+    *"{{.Name}} {{.Replicas}}"*) [ "$REPLICAS" = none ] || echo "demo_web $REPLICAS" ;;
     *"stack services"*"{{.Name}}"*) echo demo_web ;;
     *"service inspect"*)
         # The state appears only after the deploy, as a new update would.
-        if grep -q "stack deploy" "$LOG" && [ -n "$UPDATE_STATE" ]; then echo "$UPDATE_STATE now"; fi ;;
+        if [ -n "${OLD_STATE-}" ]; then
+            echo "$OLD_STATE then"
+        elif [ "$phase" = after ] && [ -n "$UPDATE_STATE" ]; then
+            echo "$UPDATE_STATE now"
+        fi ;;
 esac
 EOF
     cat > "$stubs/ssh" << 'EOF'
@@ -55,7 +59,7 @@ if [ -n "${SSH_SAYS-}" ]; then echo "$SSH_SAYS" >&2; fi
 exit "${SSH_STATUS:-0}"
 EOF
     printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' > "$stubs/timeout"
-    printf '#!/usr/bin/env bash\necho Linux\n' > "$stubs/uname"
+    printf '#!/usr/bin/env bash\necho "${OS_NAME:-Linux}"\n' > "$stubs/uname"
     chmod +x "$stubs"/*
     PATH=$stubs:$PATH
 
@@ -156,7 +160,7 @@ deploy() {
     export INPUT_REGISTRY=--help
     deploy
     [ "$status" -eq 1 ]
-    [[ $output == *registry* ]]
+    [[ $output == *"Input registry holds"* ]]
 }
 
 @test "rejects a registry that needs credentials and has none" {
@@ -323,6 +327,94 @@ deploy() {
     wait "$pid"
     [ -z "$(ls -A "$RUNNER_TEMP")" ]
     grep -q 'succeeded' "$GITHUB_STEP_SUMMARY"
+}
+
+@test "a rollback from an earlier deployment is ignored" {
+    export OLD_STATE=rollback_completed
+    deploy
+    [ "$status" -eq 0 ]
+}
+
+@test "fails when this update paused" {
+    export UPDATE_STATE=paused
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"demo_web is paused"* ]]
+}
+
+@test "a stack without services fails" {
+    export REPLICAS=none
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"has no services"* ]]
+}
+
+@test "the Access token is in the env file and on no command line" {
+    export INPUT_CF_ACCESS_CLIENT_ID=token-id INPUT_CF_ACCESS_CLIENT_SECRET=token-secret
+    deploy
+    [ "$status" -eq 0 ]
+    grep -qx 'TUNNEL_SERVICE_TOKEN_ID=token-id' "$BATS_TEST_TMPDIR/cloudflared.env"
+    grep -qx 'TUNNEL_SERVICE_TOKEN_SECRET=token-secret' "$BATS_TEST_TMPDIR/cloudflared.env"
+    run ! grep -qE 'token-(id|secret)' "$LOG" "$BATS_TEST_TMPDIR/ssh_config"
+}
+
+@test "refuses an Access token that holds a newline" {
+    export INPUT_CF_ACCESS_CLIENT_ID=token-id INPUT_CF_ACCESS_CLIENT_SECRET=$'secret\nOTHER=1'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"holds a newline"* ]]
+}
+
+@test "the SSH config keeps host keys strict and never pulls in the proxy" {
+    deploy
+    [ "$status" -eq 0 ]
+    grep -qx ' *StrictHostKeyChecking yes' "$BATS_TEST_TMPDIR/ssh_config"
+    grep -q 'ProxyCommand docker run .*--pull never ' "$BATS_TEST_TMPDIR/ssh_config"
+}
+
+@test "rejects a bad value in each guarded input" {
+    for pair in ssh-username='a b' stack-name=-x docker-socket=relative.sock timeout=0; do
+        input=${pair%%=*}
+        variable=INPUT_$(tr 'a-z-' 'A-Z_' <<< "$input")
+        run env "$variable=${pair#*=}" bash "$root/scripts/deploy.sh"
+        [ "$status" -eq 1 ]
+        [[ $output == *"Input $input holds"* ]]
+    done
+}
+
+@test "refuses a runner that is not Linux" {
+    export OS_NAME=Darwin
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"Linux runners only"* ]]
+}
+
+@test "names a missing tool" {
+    for missing in docker ssh timeout; do
+        # Only these commands exist, so a real docker or ssh cannot stand in.
+        only=$BATS_TEST_TMPDIR/without-$missing
+        mkdir "$only"
+        ln -s "$(command -v bash)" "$(command -v dirname)" "$only/"
+        cp "$stubs"/* "$only/"
+        rm "$only/$missing"
+        run env PATH="$only" "$BASH" "$root/scripts/deploy.sh"
+        [ "$status" -eq 1 ]
+        [[ $output == *"no $missing command"* ]]
+    done
+}
+
+@test "rejects a working directory that does not exist" {
+    export INPUT_WORKING_DIRECTORY=$BATS_TEST_TMPDIR/nowhere
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"working-directory does not exist"* ]]
+}
+
+@test "rejects an empty list of Compose files" {
+    export INPUT_COMPOSE_FILES=
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"names no file"* ]]
 }
 
 @test "replica columns" {
