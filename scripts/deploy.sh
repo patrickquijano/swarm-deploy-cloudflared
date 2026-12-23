@@ -131,6 +131,22 @@ write_summary() {
     } >> "$GITHUB_STEP_SUMMARY"
 }
 
+# A cancelled command may still be writing, so give it two seconds before commands
+# resume. Ask bash what runs: a signal can land before any variable records it.
+stop_jobs() {
+    local pids tenths
+    pids=$(jobs -pr)
+    [ -n "$pids" ] || return 0
+    # shellcheck disable=SC2086 # one argument per process ID
+    kill $pids 2> /dev/null
+    for ((tenths = 0; tenths < 20; tenths++)); do
+        [ -n "$(jobs -pr)" ] || return 0
+        sleep 0.1
+    done
+    # shellcheck disable=SC2046 # one argument per process ID
+    kill -KILL $(jobs -pr) 2> /dev/null
+}
+
 # Every step of the cleanup may find nothing to undo, so none may stop the rest.
 cleanup() {
     local status=$? leftovers result=failed
@@ -138,9 +154,7 @@ cleanup() {
     exec 1>&3 2>&4
     # A second signal, such as the runner's TERM after INT, must not cut this short.
     trap '' INT TERM
-    # Ask bash what still runs: a signal can land before any variable records it.
-    # shellcheck disable=SC2046 # one argument per process ID
-    kill $(jobs -pr) 2> /dev/null
+    stop_jobs
     resume_commands
     # The key and the token are not needed past this point, so they go first.
     rm -f "$work/id" "$work/cloudflared.env"

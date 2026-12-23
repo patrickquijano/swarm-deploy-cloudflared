@@ -630,3 +630,46 @@ EOF
     done
     run ! kill -0 "$job"
 }
+
+# Makes "stack deploy" run the commands read from standard input, then cancels the
+# script once the stub has written its process ID.
+cancel_a_held_deploy() {
+    {
+        echo 'if [[ $* == *"stack deploy"* ]]; then'
+        cat
+        echo 'fi'
+    } > "$BATS_TEST_TMPDIR/hold"
+    sed -i.bak "2r $BATS_TEST_TMPDIR/hold" "$stubs/docker"
+    bash "$root/scripts/deploy.sh" > "$BATS_TEST_TMPDIR/out" 2>&1 3>&- &
+    pid=$!
+    for _ in {1..100}; do
+        [ ! -s "$BATS_TEST_TMPDIR/pid" ] || break
+        sleep 0.1
+    done
+    kill -TERM "$pid"
+    wait "$pid" || true
+}
+
+@test "a cancelled command cannot issue workflow commands on its way out" {
+    cancel_a_held_deploy << 'EOF'
+sleep 30 &
+trap "kill $!; sleep 0.5; echo ::add-mask::after-term; exit 0" TERM
+echo $$ > "$BATS_TEST_TMPDIR/pid"
+wait
+EOF
+    sleep 1
+    output=$(cat "$BATS_TEST_TMPDIR/out")
+    inside_stop_commands '::add-mask::after-term'
+}
+
+@test "a command that ignores a cancel is killed" {
+    started=$SECONDS
+    cancel_a_held_deploy << 'EOF'
+trap "" TERM
+echo $$ > "$BATS_TEST_TMPDIR/pid"
+exec sleep 30
+EOF
+    [ $((SECONDS - started)) -lt 10 ]
+    run ! kill -0 "$(cat "$BATS_TEST_TMPDIR/pid")"
+    [ -z "$(ls -A "$RUNNER_TEMP")" ]
+}
