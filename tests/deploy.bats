@@ -462,3 +462,8 @@ EOF
     [ "$status" -eq 0 ]
     grep -q -- '--compose-file prod.yaml --compose-file compose.yaml demo$' "$LOG"
 }
+
+@test "the action step hands its process to the script, so a cancel reaches it" {
+    # The runner signals only the step's own shell.
+    grep -qx ' *run: exec bash "$ACTION_PATH/scripts/deploy.sh"' "$root/action.yml"
+}

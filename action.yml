@@ -88,4 +88,4 @@ runs:
         INPUT_DOCKER_SOCKET: ${{ inputs.docker-socket }}
         INPUT_TIMEOUT: ${{ inputs.timeout }}
         ACTION_PATH: ${{ github.action_path }}
-      run: bash "$ACTION_PATH/scripts/deploy.sh"
+      run: exec bash "$ACTION_PATH/scripts/deploy.sh"
