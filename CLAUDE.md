@@ -36,6 +36,7 @@ Use pnpm only; never add an npm or Yarn lockfile. Before committing `pnpm-lock.y
 - SemVer tags `vX.Y.Z` with a moving major tag `vX`.
 - Only `feat`, `fix`, `perf`, `refactor`, `revert` and breaking commits, plus git's own `Revert "…"` subjects, make a new version.
 - Type a `cloudflared` image bump `fix:`; a `build:` commit releases nothing.
+- To retract a release, delete its tag too: a later push to `main` releases a latest tag that has none.
 - Marketplace publishing is manual, from the GitHub release page.
 - Verify: `git tag --list 'v*'`.
 
