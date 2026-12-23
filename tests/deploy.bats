@@ -20,7 +20,7 @@ setup() {
 echo "docker $*" >> "$LOG"
 case "$*" in
     *"info --format"*) echo "active true" ;;
-    *"stack deploy"*) echo "IMAGE_TAG=${IMAGE_TAG-} KEY=${INPUT_SSH_PRIVATE_KEY-unset}" >> "$LOG" ;;
+    *"stack deploy"*) echo "IMAGE_TAG=${IMAGE_TAG-} KEY=${INPUT_SSH_PRIVATE_KEY-unset} services=${services-}" >> "$LOG" ;;
     *"{{.Name}} {{.Replicas}}"*) echo "demo_web $REPLICAS" ;;
     *"stack services"*"{{.Name}}"*) echo demo_web ;;
     *"service inspect"*)
@@ -62,6 +62,37 @@ deploy() {
     [ "$status" -eq 0 ]
     grep -q 'stack deploy .*compose.yaml demo$' "$LOG"
     run ! grep -q evil "$LOG"
+}
+
+@test "env-vars never run command text held by a special bash variable" {
+    for name in RANDOM SRANDOM OPTIND HISTCMD; do
+        export INPUT_ENV_VARS="$name=a[\$(touch $BATS_TEST_TMPDIR/ran-$name)]"
+        deploy
+        [ "$status" -eq 0 ]
+        [ ! -e "$BATS_TEST_TMPDIR/ran-$name" ]
+    done
+}
+
+@test "env-vars may not set a read-only name" {
+    export INPUT_ENV_VARS='UID=0'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"read-only name UID"* ]]
+}
+
+@test "a variable named like a script array reaches Compose" {
+    export INPUT_ENV_VARS='services=web'
+    deploy
+    [ "$status" -eq 0 ]
+    grep -q 'services=web$' "$LOG"
+}
+
+@test "refuses a line that is not KEY=VALUE without echoing it" {
+    export INPUT_ENV_VARS='secret-value'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"not KEY=VALUE"* ]]
+    [[ $output != *secret-value* ]]
 }
 
 @test "logs in only when registry credentials are given" {

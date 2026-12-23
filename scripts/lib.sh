@@ -37,6 +37,9 @@ with_env_vars() (
                 fail "Variables" "env-vars may not set the reserved name $__key."
                 ;;
         esac
+        # Unsetting drops the integer and array attributes, so a value such as
+        # a[$(cmd)] is never evaluated. A read-only name cannot be unset.
+        unset -v "$__key" 2> /dev/null || fail "Variables" "env-vars may not set the read-only name $__key."
         export "$__key=${__line#*=}"
     done <<< "$__text"
     "$@"
