@@ -58,7 +58,8 @@ jobs:
           install -m 755 shfmt "$bin/shfmt"
           # The runner ships its own yamllint, so the pinned Python tools get a private venv.
           python3 -m venv "$RUNNER_TEMP/python-tools"
-          "$RUNNER_TEMP/python-tools/bin/pip" install --quiet yamllint==1.38.0 ruff==0.17.8
+          "$RUNNER_TEMP/python-tools/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            --requirement "$GITHUB_WORKSPACE/.github/requirements.txt"
           ln -s "$RUNNER_TEMP/python-tools/bin/yamllint" "$RUNNER_TEMP/python-tools/bin/ruff" "$bin/"
           echo "$bin" >> "$GITHUB_PATH"
       - name: Lint
