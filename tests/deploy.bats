@@ -477,3 +477,24 @@ EOF
     [ "$status" -eq 0 ]
     grep -qxF '{"auths":{"placeholder.invalid":{}}}' "$BATS_TEST_TMPDIR/client.json"
 }
+
+@test "a cancel during a long deploy stops it and cleans up at once" {
+    export HOLD_DEPLOY=$BATS_TEST_TMPDIR
+    sed -i.bak '2a\
+if [ -n "${HOLD_DEPLOY-}" ] && [[ $* == *"stack deploy"* ]]; then echo $$ > "$HOLD_DEPLOY/pid"; exec sleep 30; fi
+' "$stubs/docker"
+    bash "$root/scripts/deploy.sh" > "$BATS_TEST_TMPDIR/out" 2>&1 3>&- &
+    pid=$!
+    for _ in {1..100}; do
+        [ ! -s "$HOLD_DEPLOY/pid" ] || break
+        sleep 0.1
+    done
+    started=$SECONDS
+    kill -TERM "$pid"
+    # The script exits with 143, so the wait itself reports a failure.
+    wait "$pid" || true
+    [ $((SECONDS - started)) -lt 10 ]
+    run ! kill -0 "$(cat "$HOLD_DEPLOY/pid")"
+    [ -z "$(ls -A "$RUNNER_TEMP")" ]
+    grep -q 'cancelled' "$GITHUB_STEP_SUMMARY"
+}

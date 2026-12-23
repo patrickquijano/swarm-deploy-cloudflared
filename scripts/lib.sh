@@ -18,10 +18,10 @@ validate_name() {
 }
 
 # Runs a command with each KEY=VALUE line exported for Compose interpolation.
-# Values are taken verbatim. Only the subshell sees them, and the command is
-# already expanded, so no line can change a variable of the calling script.
+# Values are taken verbatim. Call it only in a subshell: the command is already
+# expanded, so no line can then change a variable of the calling script.
 # With the command "true" this only validates the lines.
-with_env_vars() (
+load_env_vars() {
     __text=$1
     shift
     while IFS= read -r __line || [ -n "$__line" ]; do
@@ -43,6 +43,10 @@ with_env_vars() (
         export "$__key=${__line#*=}"
     done <<< "$__text"
     "$@"
+}
+
+with_env_vars() (
+    load_env_vars "$@"
 )
 
 # True when a "docker service ls" replica column shows the wanted count.
