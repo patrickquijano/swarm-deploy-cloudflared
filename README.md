@@ -133,7 +133,7 @@ pnpm format:check
 pnpm test
 ```
 
-Linting and formatting also need `actionlint`, `shellcheck`, `shfmt`, `yamlfmt`, `yamllint` and `ruff` on your `PATH`.
+Linting and formatting also need `actionlint`, `shellcheck`, `shfmt`, `yamlfmt`, `yamllint` and `ruff` on your `PATH`. CI pins their versions in [checks.yml](.github/workflows/checks.yml) and [requirements.txt](.github/requirements.txt).
 
 ## Support
 
