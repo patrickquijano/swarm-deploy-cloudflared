@@ -5,7 +5,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 
 export default defineConfig([
-  globalIgnores(['.husky/_/', '.remember/', 'node_modules/']),
+  globalIgnores(['.husky/_/', '.remember/', 'node_modules/', 'pnpm-lock.yaml']),
   {
     files: ['**/*.{js,mjs,cjs}'],
     plugins: { js },
