@@ -99,9 +99,9 @@ class Deps:
     error: Callable[[str], None] = _error
 
 
-def git_config(key: str, deps: Deps) -> str:
+def git_config(key: str, deps: Deps, *options: str) -> str:
     """Return a git config value, or "" when unset."""
-    result = deps.run(["git", "config", "--get", key], None, 15)
+    result = deps.run(["git", "config", *options, "--get", key], None, 15)
     return result.stdout.strip() if result.status == 0 else ""
 
 
@@ -198,7 +198,7 @@ def public_key(signing_key: str, deps: Deps) -> str:
 
 def signing_error(deps: Deps) -> str:
     """Return the reason signing would fail, or "" when it is configured."""
-    if git_config("commit.gpgsign", deps) != "true":
+    if git_config("commit.gpgsign", deps, "--type=bool") != "true":
         return "commit.gpgsign is not true"
     signing_key = git_config("user.signingkey", deps)
     if not signing_key:
