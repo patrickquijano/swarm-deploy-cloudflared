@@ -4,7 +4,8 @@ on:
     branches: [main]
 permissions:
   contents: read
-# Runs queue, so two pushes never compute the same version.
+# One run at a time, so two pushes never compute the same version. A newer push
+# replaces a waiting run, and its tag then covers both.
 concurrency:
   group: tag
   cancel-in-progress: false
