@@ -6,11 +6,15 @@ set -euo pipefail
 
 pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 
+# A git failure must stop the script; only "no matching tag" is allowed to pass.
 versions() {
-    git tag "$@" | grep -E "$pattern" | sort -V || true
+    local tags
+    tags=$(git tag "$@") || return
+    grep -E "$pattern" <<< "$tags" | sort -V || true
 }
 
-[ -z "$(versions --contains HEAD)" ] || exit 0
+contained=$(versions --contains HEAD)
+[ -z "$contained" ] || exit 0
 
 last=$(versions | tail -n 1)
 if [ -z "$last" ]; then

@@ -88,3 +88,9 @@ next_after() {
     next_after v1.2.3 'feat(x)!: change it'
     [ "$output" = v2.0.0 ]
 }
+
+@test "a git failure is not read as a first release" {
+    GIT_DIR=$BATS_TEST_TMPDIR/missing run bash "$script"
+    [ "$status" -ne 0 ]
+    [[ $output != *v0.1.0* ]]
+}
