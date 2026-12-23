@@ -3,6 +3,5 @@
     "extends": "markdownlint/style/prettier",
     "MD013": false
   },
-  "gitignore": true,
-  "ignores": [".husky/_/"]
+  "ignores": ["node_modules/", ".husky/_/", ".remember/"]
 }
