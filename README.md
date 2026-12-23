@@ -108,7 +108,7 @@ Any other registry hostname also works, with an optional port, and needs credent
 ## Behavior
 
 - Compose files must work with `docker stack deploy`.
-- `env-vars` values are used as written, one line each, without quote processing. Names used by the runner or Docker, such as `PATH` or `DOCKER_HOST`, are refused, and so are names that are read-only in bash, such as `UID`.
+- `env-vars` values are used as written, one line each, without quote processing. These names are refused: `PATH`, `HOME`, `IFS`, `CLOUDFLARED_IMAGE`, any name that starts with `__`, `BASH`, `SHELL`, `LD_`, `DOCKER_`, `GITHUB_`, `RUNNER_` or `INPUT_`, and names that are read-only in bash, such as `UID`.
 - For multiline values, write a file in an earlier step and reference it from a Compose `secrets` or `configs` entry.
 - The run fails if a service rolls back or pauses its update, or if any service in the stack has not reached its replica count before the timeout.
 - Services that are no longer in the Compose files are not removed.
