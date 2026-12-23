@@ -1,0 +1,34 @@
+name: Real deploy
+# Deploys a throwaway stack through a real tunnel, which the Bats tests only stub.
+# The stack stays on the Swarm: remove it with "docker stack rm swarm-deploy-test".
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/real-deploy]
+permissions:
+  contents: read
+concurrency:
+  group: real-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: Deploy the test stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy through the tunnel
+        uses: ./
+        with:
+          ssh-host: ${{ vars.SSH_HOST }}
+          ssh-username: ${{ vars.SSH_USERNAME }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+          cf-access-client-id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf-access-client-secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          stack-name: swarm-deploy-test
+          compose-files: tests/real/compose.yaml
+          timeout: '180'
