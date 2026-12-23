@@ -49,7 +49,7 @@ with_env_vars() (
     load_env_vars "$@"
 )
 
-# True when a "docker service ls" replica column shows the wanted count.
+# True when a "docker stack services" replica column shows the wanted count.
 # Jobs read "0/1 (1/1 completed)"; services may read "3/3 (max 1 per node)".
 converged() {
     local counts
