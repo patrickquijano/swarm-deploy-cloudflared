@@ -134,7 +134,7 @@ write_summary() {
 # A cancelled command may still be writing, so give it two seconds before commands
 # resume. Ask bash what runs: a signal can land before any variable records it.
 stop_jobs() {
-    local pids tenths
+    local pid pids tenths
     pids=$(jobs -pr)
     [ -n "$pids" ] || return 0
     # shellcheck disable=SC2086 # one argument per process ID
@@ -143,8 +143,10 @@ stop_jobs() {
         [ -n "$(jobs -pr)" ] || return 0
         sleep 0.1
     done
-    # shellcheck disable=SC2046 # one argument per process ID
-    kill -KILL $(jobs -pr) 2> /dev/null
+    # GNU timeout leads a process group, and killing it alone leaves its command running.
+    for pid in $(jobs -pr); do
+        kill -KILL -- "-$pid" "$pid" 2> /dev/null
+    done
 }
 
 # Every step of the cleanup may find nothing to undo, so none may stop the rest.

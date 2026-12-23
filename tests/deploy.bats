@@ -673,3 +673,27 @@ EOF
     run ! kill -0 "$(cat "$BATS_TEST_TMPDIR/pid")"
     [ -z "$(ls -A "$RUNNER_TEMP")" ]
 }
+
+@test "a command that ignores a cancel is killed along with its timeout" {
+    # GNU timeout leads its own process group and runs the command as a child.
+    cat > "$stubs/timeout" << 'EOF'
+#!/usr/bin/env python3
+import os, signal, subprocess, sys
+
+os.setpgid(0, 0)
+child = subprocess.Popen(sys.argv[2:])
+signal.signal(signal.SIGTERM, lambda *_: child.send_signal(signal.SIGTERM))
+sys.exit(child.wait())
+EOF
+    cancel_a_held_deploy << 'EOF'
+trap "" TERM
+echo $$ > "$BATS_TEST_TMPDIR/pid"
+exec sleep 30
+EOF
+    job=$(cat "$BATS_TEST_TMPDIR/pid")
+    for _ in {1..20}; do
+        kill -0 "$job" 2> /dev/null || break
+        sleep 0.1
+    done
+    run ! kill -0 "$job"
+}
