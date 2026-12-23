@@ -467,3 +467,13 @@ EOF
     # The runner signals only the step's own shell.
     grep -qx ' *run: exec bash "$ACTION_PATH/scripts/deploy.sh"' "$root/action.yml"
 }
+
+@test "the private client config stops a host credential helper being picked" {
+    cat >> "$stubs/docker" << 'EOF'
+case "$*" in *' login '*) cat "$DOCKER_CONFIG/config.json" > "$BATS_TEST_TMPDIR/client.json" ;; esac
+EOF
+    export INPUT_REGISTRY=ghcr.io INPUT_REGISTRY_USERNAME=bot INPUT_REGISTRY_PASSWORD=token-value
+    deploy
+    [ "$status" -eq 0 ]
+    grep -qxF '{"auths":{"placeholder.invalid":{}}}' "$BATS_TEST_TMPDIR/client.json"
+}

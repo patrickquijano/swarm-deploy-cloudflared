@@ -118,6 +118,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir "$work/config"
+# With no entry here, docker login may pick a credential helper on the host.
+printf '%s\n' '{"auths":{"placeholder.invalid":{}}}' > "$work/config/config.json"
 printf '%s\n' "${ssh_private_key//$'\r'/}" > "$work/id"
 printf '%s\n' "${ssh_known_hosts//$'\r'/}" > "$work/known_hosts"
 : > "$work/cloudflared.env"
