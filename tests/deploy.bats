@@ -160,7 +160,7 @@ deploy() {
     export INPUT_REGISTRY=--help
     deploy
     [ "$status" -eq 1 ]
-    [[ $output == *"Input registry holds"* ]]
+    [[ $output == *"Input registry has a value that is not allowed"* ]]
 }
 
 @test "rejects a registry that needs credentials and has none" {
@@ -378,7 +378,7 @@ deploy() {
         variable=INPUT_$(tr 'a-z-' 'A-Z_' <<< "$input")
         run env "$variable=${pair#*=}" bash "$root/scripts/deploy.sh"
         [ "$status" -eq 1 ]
-        [[ $output == *"Input $input holds"* ]]
+        [[ $output == *"Input $input has a value that is not allowed. Check its format and range."* ]]
     done
 }
 

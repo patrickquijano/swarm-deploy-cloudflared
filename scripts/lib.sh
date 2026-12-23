@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Input validation shared by the deploy script and its tests.
+# Helpers for the deploy script: errors, input checks, env-vars and replica counts.
 
 fail() {
     printf '::error title=%s::%s\n' "$1" "$2"
@@ -14,7 +14,7 @@ require() {
 validate_name() {
     local label=$1 value=$2 pattern=$3
     require "$label" "$value"
-    [[ $value =~ $pattern ]] || fail "Inputs" "Input $label holds a character that is not allowed."
+    [[ $value =~ $pattern ]] || fail "Inputs" "Input $label has a value that is not allowed. Check its format and range."
 }
 
 # Runs a command with each KEY=VALUE line exported for Compose interpolation.
