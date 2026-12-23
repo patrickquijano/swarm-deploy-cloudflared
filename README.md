@@ -124,7 +124,7 @@ Any other registry hostname also works, with an optional port, and needs credent
 
 ## Development
 
-Install Node.js, pnpm 12.30.1 and Python 3 (used by the Git hooks) first.
+Install Node.js 26, pnpm 12.30.1 and Python 3 (used by the Git hooks) first.
 
 ```bash
 pnpm install
