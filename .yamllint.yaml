@@ -1,3 +1,4 @@
+---
 extends: default
 ignore: |
   node_modules/
@@ -9,7 +10,6 @@ rules:
     max-spaces-inside: 1
   comments:
     min-spaces-from-content: 1
-  document-start: disable
   indentation:
     spaces: 2
   line-length: disable

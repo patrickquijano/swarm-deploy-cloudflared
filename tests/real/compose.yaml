@@ -1,3 +1,4 @@
+---
 # Deployed to a real Swarm by .github/workflows/real-deploy.yml. It publishes no ports.
 services:
   web:

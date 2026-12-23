@@ -1,3 +1,4 @@
+---
 name: Real deploy
 # Deploys a throwaway stack through a real tunnel, which the Bats tests only stub.
 # The stack stays on the Swarm: remove it with "docker stack rm swarm-deploy-test".
