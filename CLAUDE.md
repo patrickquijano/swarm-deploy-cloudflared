@@ -7,7 +7,7 @@ Public composite GitHub Action that deploys a Docker Swarm stack from one or mor
 - `action.yml`: inputs, outputs and step wiring only.
 - `scripts/deploy.sh`: the whole deployment in one step, with helpers in `lib.sh`.
 - `.github/scripts/`: release helpers used by the workflows.
-- `tests/`: Bats tests that stub `docker` and `ssh`. No real Swarm or tunnel.
+- `tests/`: Bats tests that stub external commands such as `docker`, `ssh`, `gh` and `pnpm`. No real Swarm or tunnel.
 - `.github/workflows/`: checks, tagging and release.
 
 ## Commands
