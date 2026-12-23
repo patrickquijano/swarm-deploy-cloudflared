@@ -442,3 +442,23 @@ deploy() {
     [[ $output == *"POLL_INTERVAL must be a number of seconds"* ]]
     run ! grep -q '^ssh ' "$LOG"
 }
+
+@test "the summary lists the services in a table" {
+    export HOLD=$BATS_TEST_TMPDIR
+    : > "$HOLD/release"
+    cat >> "$stubs/docker" << 'EOF'
+case "$*" in *"{{.Name}} | {{.Replicas}}"*) echo '| demo_web | 1/1 |' ;; esac
+EOF
+    deploy
+    [ "$status" -eq 0 ]
+    grep -qx '| Service | Replicas |' "$GITHUB_STEP_SUMMARY"
+    grep -qx '| demo_web | 1/1 |' "$GITHUB_STEP_SUMMARY"
+}
+
+@test "Compose files keep the order they are listed in" {
+    echo 'services: {}' > "$BATS_TEST_TMPDIR/app/prod.yaml"
+    export INPUT_COMPOSE_FILES=$'prod.yaml\ncompose.yaml'
+    deploy
+    [ "$status" -eq 0 ]
+    grep -q -- '--compose-file prod.yaml --compose-file compose.yaml demo$' "$LOG"
+}
