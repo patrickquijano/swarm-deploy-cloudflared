@@ -22,7 +22,7 @@ The action connects to a Swarm manager over SSH through Cloudflare Tunnel, forwa
 
 Runner:
 
-- Linux with `docker`, OpenSSH `ssh` and `timeout`. GitHub-hosted Ubuntu runners have all three.
+- Linux with `docker` (Docker CLI 26.0 or later), OpenSSH `ssh` and `timeout`. GitHub-hosted Ubuntu runners have all three.
 
 Swarm manager:
 
