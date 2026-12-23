@@ -285,7 +285,7 @@ def main(argv: Sequence[str], deps: Deps | None = None) -> int:
     sign_error = ""
     if not parsed.skip_signing:
         sign_error = signing_error(d)
-        report(not sign_error, "Signed", subject, [sign_error] if sign_error else [], d)
+        report(not sign_error, "Signing Setup", subject, [sign_error] if sign_error else [], d)
 
     return 1 if message_errors or length_error or sign_error else 0
 

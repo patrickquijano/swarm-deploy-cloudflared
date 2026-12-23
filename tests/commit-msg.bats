@@ -125,3 +125,9 @@ hook() {
     [ "$status" -eq 1 ]
     [[ $output == *"signing key is empty"* ]]
 }
+
+@test "the config check says it checked the setup" {
+    hook 'fix: repair it'
+    [[ $output == *"Signing Setup:"* ]]
+    [[ $output != *"Signed:"* ]]
+}
