@@ -203,11 +203,12 @@ def signing_error(deps: Deps) -> str:
     """Return the reason signing would fail, or "" when it is configured."""
     if git_config("commit.gpgsign", deps, "--type=bool") != "true":
         return "commit.gpgsign is not true"
+    # OpenPGP and X.509 fall back to the committer identity; only SSH needs a key.
+    if git_config("gpg.format", deps) != "ssh":
+        return ""
     signing_key = git_config("user.signingkey", deps)
     if not signing_key:
         return "user.signingkey is not set"
-    if git_config("gpg.format", deps) != "ssh":
-        return ""
 
     allowed = git_config("gpg.ssh.allowedSignersFile", deps)
     if not allowed:

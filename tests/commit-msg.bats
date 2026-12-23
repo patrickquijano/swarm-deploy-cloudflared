@@ -110,3 +110,10 @@ hook() {
         [[ $output == *"Co- trailers are not allowed"* ]]
     done
 }
+
+@test "OpenPGP signing needs no signing key" {
+    git config --unset gpg.format
+    git config --unset user.signingkey
+    hook 'fix: repair it'
+    [ "$status" -eq 0 ]
+}
