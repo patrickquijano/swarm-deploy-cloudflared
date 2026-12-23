@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Print the next SemVer tag from the Conventional Commits since the last one.
-# Prints nothing when HEAD already carries a version tag.
+# Prints nothing when a version tag already contains HEAD, so rerunning an old
+# run cannot tag an older commit as the newest version.
 set -euo pipefail
 
 pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
@@ -9,7 +10,7 @@ versions() {
     git tag "$@" | grep -E "$pattern" | sort -V || true
 }
 
-[ -z "$(versions --points-at HEAD)" ] || exit 0
+[ -z "$(versions --contains HEAD)" ] || exit 0
 
 last=$(versions | tail -n 1)
 if [ -z "$last" ]; then

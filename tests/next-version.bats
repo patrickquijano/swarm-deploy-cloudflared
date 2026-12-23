@@ -58,3 +58,33 @@ next_after() {
     next_after v0.10.0 'fix: repair it'
     [ "$output" = v0.10.1 ]
 }
+
+@test "a commit that a later version contains gets no new version" {
+    commit 'fix: later'
+    git tag v0.1.0
+    git checkout --quiet HEAD~1
+    run bash "$script"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "a feature followed by a fix raises the minor number" {
+    git tag v0.1.0
+    commit 'feat: add it'
+    commit 'fix: repair it'
+    run bash "$script"
+    [ "$output" = v0.2.0 ]
+}
+
+@test "a breaking change counts when it is not the last commit" {
+    git tag v1.2.3
+    commit 'feat!: change it'
+    commit 'chore: tidy'
+    run bash "$script"
+    [ "$output" = v2.0.0 ]
+}
+
+@test "a scoped breaking change is recognized" {
+    next_after v1.2.3 'feat(x)!: change it'
+    [ "$output" = v2.0.0 ]
+}
