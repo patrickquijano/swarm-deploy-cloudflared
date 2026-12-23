@@ -65,7 +65,7 @@ major_on_remote() {
 }
 
 @test "refuses a ref that is not a version tag" {
-    for ref in branch:v0.2.0 tag:v0 tag:main; do
+    for ref in branch:v0.2.0 tag:v0 tag:main tag:v01.2.3; do
         REF_TYPE=${ref%%:*} release "${ref#*:}"
         [ "$status" -eq 1 ]
         [[ $output == *"vX.Y.Z tag"* ]]
