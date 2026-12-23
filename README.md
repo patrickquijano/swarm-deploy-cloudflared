@@ -46,6 +46,9 @@ echo "ssh.example.com $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-my-app
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: patrickquijano/swarm-deploy-cloudflared@v0
@@ -64,6 +67,8 @@ jobs:
             IMAGE_TAG=${{ github.sha }}
             DB_PASSWORD=${{ secrets.DB_PASSWORD }}
 ```
+
+The `concurrency` group keeps two runs from deploying the same stack at once.
 
 ## Inputs
 
