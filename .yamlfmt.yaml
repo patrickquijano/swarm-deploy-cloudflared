@@ -1,3 +1,11 @@
-# pnpm owns its lockfile; yamlfmt drops the leading document marker.
+# Aligned with .yamllint.yaml. yamlfmt drops the document marker pnpm needs in its lockfile.
 exclude:
+  - node_modules/
+  - .husky/_/
+  - .remember/
   - pnpm-lock.yaml
+formatter:
+  retain_line_breaks_single: true
+  line_ending: lf
+  eof_newline: true
+  trim_trailing_whitespace: true

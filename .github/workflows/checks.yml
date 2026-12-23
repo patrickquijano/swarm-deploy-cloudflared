@@ -29,7 +29,7 @@ jobs:
         env:
           HUSKY: '0'
         run: pnpm install --frozen-lockfile
-      - name: Install actionlint, ShellCheck, shfmt, yamllint and Ruff
+      - name: Install actionlint, ShellCheck, shfmt, yamlfmt, yamllint and Ruff
         env:
           ACTIONLINT_VERSION: 1.7.12
           ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -37,6 +37,8 @@ jobs:
           SHELLCHECK_SHA256: 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
           SHFMT_VERSION: 3.15.0
           SHFMT_SHA256: f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
+          YAMLFMT_VERSION: 0.21.0
+          YAMLFMT_SHA256: 1f300d9257b232bb3b541d7fb1b0e6b3c121bcbab381c86cd38cb8722be8a566
         run: |
           set -euo pipefail
           bin=$RUNNER_TEMP/bin
@@ -48,14 +50,18 @@ jobs:
             "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_linux_amd64"
           curl -fsSL -o shellcheck.tar.gz \
             "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/shellcheck-v$SHELLCHECK_VERSION.linux.x86_64.tar.gz"
+          curl -fsSL -o yamlfmt.tar.gz \
+            "https://github.com/google/yamlfmt/releases/download/v$YAMLFMT_VERSION/yamlfmt_${YAMLFMT_VERSION}_Linux_x86_64.tar.gz"
           sha256sum --check <<SUMS
           $SHELLCHECK_SHA256  shellcheck.tar.gz
           $ACTIONLINT_SHA256  actionlint.tar.gz
           $SHFMT_SHA256  shfmt
+          $YAMLFMT_SHA256  yamlfmt.tar.gz
           SUMS
           tar -xzf actionlint.tar.gz -C "$bin" actionlint
           tar -xzf shellcheck.tar.gz -C "$bin" --strip-components=1 "shellcheck-v$SHELLCHECK_VERSION/shellcheck"
           install -m 755 shfmt "$bin/shfmt"
+          tar -xzf yamlfmt.tar.gz -C "$bin" yamlfmt
           # The runner ships its own yamllint, so the pinned Python tools get a private venv.
           python3 -m venv "$RUNNER_TEMP/python-tools"
           "$RUNNER_TEMP/python-tools/bin/pip" install --quiet --require-hashes --only-binary :all: \

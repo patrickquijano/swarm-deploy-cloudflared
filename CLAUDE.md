@@ -14,7 +14,7 @@ Public composite GitHub Action that deploys a Docker Swarm stack from one or mor
 
 - `pnpm install`: install tooling and Git hooks.
 - `pnpm lint`: actionlint, ShellCheck, yamllint, markdownlint, ESLint (JSON and JavaScript) and Ruff.
-- `pnpm format`: apply Prettier, shfmt and Ruff. `pnpm format:check` only checks.
+- `pnpm format`: apply Prettier, shfmt, Ruff and yamlfmt. `pnpm format:check` only checks.
 - `pnpm test`: run the Bats tests.
 
 Use pnpm only; never add an npm or Yarn lockfile. Before committing `pnpm-lock.yaml`, check `grep -c '^---' pnpm-lock.yaml` prints 2; CI rejects extra copies.
