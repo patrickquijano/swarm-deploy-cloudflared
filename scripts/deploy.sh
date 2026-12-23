@@ -58,7 +58,7 @@ if [ "$login" = true ]; then
     require registry-password "$registry_password"
 fi
 
-cd "$working_directory" || fail "Inputs" "Input working-directory does not exist."
+cd -- "$working_directory" || fail "Inputs" "Input working-directory does not exist."
 compose_args=()
 while IFS= read -r file || [ -n "$file" ]; do
     file=${file%$'\r'}

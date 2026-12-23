@@ -426,3 +426,11 @@ deploy() {
     run ! converged '0/1 (0/1 completed)'
     run ! converged ''
 }
+
+@test "a working directory that starts with a dash is used" {
+    mv "$BATS_TEST_TMPDIR/app" "$BATS_TEST_TMPDIR/-app"
+    cd "$BATS_TEST_TMPDIR"
+    export INPUT_WORKING_DIRECTORY=-app
+    deploy
+    [ "$status" -eq 0 ]
+}
