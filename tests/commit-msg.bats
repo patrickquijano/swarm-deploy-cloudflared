@@ -117,3 +117,11 @@ hook() {
     hook 'fix: repair it'
     [ "$status" -eq 0 ]
 }
+
+@test "rejects an empty signing key file" {
+    : > empty.pub
+    git config user.signingkey "$repo/empty.pub"
+    hook 'fix: repair it'
+    [ "$status" -eq 1 ]
+    [[ $output == *"signing key is empty"* ]]
+}

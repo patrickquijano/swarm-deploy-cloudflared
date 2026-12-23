@@ -221,6 +221,8 @@ def signing_error(deps: Deps) -> str:
         key = public_key(signing_key, deps)
     except OSError as err:
         return f"cannot read signing key: {err}"
+    if not key:
+        return "signing key is empty"
     return "" if key in deps.read_file(allowed_path) else "signing key is not in the allowed signers file"
 
 
