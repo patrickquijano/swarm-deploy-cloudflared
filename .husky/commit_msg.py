@@ -173,6 +173,9 @@ def check_message(file: str, subject: str, pm_flag: str | None, deps: Deps) -> l
     lint = run_commitlint(file, pm_flag, deps)
     if lint.status != 0:
         errors.append((lint.stdout + lint.stderr).strip() or lint.error or "commitlint failed")
+    # commitlint's trailer-exists is case-sensitive; GitHub reads co-authors in any case.
+    if re.search(r"^co-[a-z-]*:", deps.read_file(file), re.IGNORECASE | re.MULTILINE):
+        errors.append("Co- trailers are not allowed")
     imperative = imperative_error(subject)
     if imperative:
         errors.append(imperative)

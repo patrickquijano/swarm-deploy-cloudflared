@@ -102,3 +102,11 @@ hook() {
     [ "$status" -eq 1 ]
     [[ $output == usage:* ]]
 }
+
+@test "rejects a Co- trailer in any letter case" {
+    for trailer in Co-Authored-By co-authored-by CO-AUTHORED-BY; do
+        hook "fix: repair it"$'\n\n'"$trailer: a <a@example.com>"
+        [ "$status" -eq 1 ]
+        [[ $output == *"Co- trailers are not allowed"* ]]
+    done
+}
