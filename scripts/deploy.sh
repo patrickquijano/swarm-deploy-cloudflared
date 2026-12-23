@@ -26,6 +26,8 @@ registry_username=${INPUT_REGISTRY_USERNAME-}
 registry_password=${INPUT_REGISTRY_PASSWORD-}
 docker_socket=${INPUT_DOCKER_SOCKET:-/var/run/docker.sock}
 timeout_seconds=${INPUT_TIMEOUT:-600}
+# Not an input: tests set it to poll faster.
+poll_interval=${POLL_INTERVAL:-10}
 unset "${!INPUT_@}"
 
 [ "$(uname -s)" = Linux ] || fail "Runner" "This action supports Linux runners only."
@@ -38,6 +40,7 @@ validate_name ssh-username "$ssh_username" '^[A-Za-z0-9_][A-Za-z0-9._-]*$'
 validate_name stack-name "$stack_name" '^[A-Za-z0-9][A-Za-z0-9_.-]*$'
 validate_name docker-socket "$docker_socket" '^/[A-Za-z0-9._/-]+$'
 validate_name timeout "$timeout_seconds" '^[1-9][0-9]{0,4}$'
+[[ $poll_interval =~ ^[1-9][0-9]{0,2}$ ]] || fail "Inputs" "POLL_INTERVAL must be a number of seconds."
 require ssh-private-key "$ssh_private_key"
 require ssh-known-hosts "$ssh_known_hosts"
 if [ -n "$cf_client_id$cf_client_secret" ]; then
@@ -215,7 +218,7 @@ while :; do
         for name in "${pending[@]}"; do show_tasks "$name"; done
         fail "Not converged" "Not converged in ${timeout_seconds}s: ${pending[*]}"
     fi
-    sleep "${POLL_INTERVAL:-10}"
+    sleep "$poll_interval"
 done
 printf '%s\n' "$listing"
 echo "::endgroup::"

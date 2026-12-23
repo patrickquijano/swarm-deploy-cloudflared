@@ -434,3 +434,11 @@ deploy() {
     deploy
     [ "$status" -eq 0 ]
 }
+
+@test "a POLL_INTERVAL that is not a number stops before the tunnel" {
+    export POLL_INTERVAL='1; true'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"POLL_INTERVAL must be a number of seconds"* ]]
+    run ! grep -q '^ssh ' "$LOG"
+}
