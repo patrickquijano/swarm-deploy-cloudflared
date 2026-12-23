@@ -77,7 +77,6 @@ work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/swarm.XXXXXX")
 socket=$work/docker.sock
 label=swarm-deploy=${work##*.}
 services=()
-child=
 stop_token=
 
 # Bash runs a trap only between foreground commands, so anything slow runs in the
@@ -86,9 +85,7 @@ stop_token=
 run() {
     local rc=0
     "$@" <&0 3>&- 4>&- &
-    child=$!
-    wait "$child" || rc=$?
-    child=
+    wait "$!" || rc=$?
     return "$rc"
 }
 
@@ -141,7 +138,9 @@ cleanup() {
     exec 1>&3 2>&4
     # A second signal, such as the runner's TERM after INT, must not cut this short.
     trap '' INT TERM
-    [ -z "$child" ] || kill "$child" 2> /dev/null
+    # Ask bash what still runs: a signal can land before any variable records it.
+    # shellcheck disable=SC2046 # one argument per process ID
+    kill $(jobs -pr) 2> /dev/null
     resume_commands
     # The key and the token are not needed past this point, so they go first.
     rm -f "$work/id" "$work/cloudflared.env"

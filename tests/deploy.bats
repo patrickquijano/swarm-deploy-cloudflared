@@ -598,3 +598,35 @@ EOF
     [[ $output == *"demo_web is rollback_completed."* ]]
     [[ $output != *in-status* ]]
 }
+
+@test "a cancel just after a command starts still stops it" {
+    sed -i.bak '2a\
+if [ -n "${HOLD_PULL-}" ] && [ "$1" = pull ]; then exec sleep 30; fi
+' "$stubs/docker"
+    # The signal lands before the script has done anything with the new process ID:
+    # at the first command that reads $!, whichever that is.
+    cat > "$BATS_TEST_TMPDIR/cancel.sh" << 'EOF'
+set -T
+cancel_on_first_job() {
+    case $1 in
+        *'$!'*)
+            if [ ! -e "$BATS_TEST_TMPDIR/job" ]; then
+                echo "$!" > "$BATS_TEST_TMPDIR/job"
+                kill -TERM $$
+            fi
+            ;;
+    esac
+}
+trap 'cancel_on_first_job "$BASH_COMMAND"' DEBUG
+EOF
+    HOLD_PULL=1 BASH_ENV=$BATS_TEST_TMPDIR/cancel.sh bash "$root/scripts/deploy.sh" > "$BATS_TEST_TMPDIR/out" 2>&1 3>&- &
+    rc=0
+    wait "$!" || rc=$?
+    [ "$rc" -eq 143 ]
+    job=$(cat "$BATS_TEST_TMPDIR/job")
+    for _ in {1..20}; do
+        kill -0 "$job" 2> /dev/null || break
+        sleep 0.1
+    done
+    run ! kill -0 "$job"
+}
