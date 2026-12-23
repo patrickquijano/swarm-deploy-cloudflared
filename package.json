@@ -20,7 +20,8 @@
   },
   "scripts": {
     "prepare": "husky",
-    "lint": "pnpm lint:actions && pnpm lint:shell && pnpm lint:yaml && pnpm lint:markdown && pnpm lint:eslint && pnpm lint:python",
+    "lint": "pnpm lint:lockfile && pnpm lint:actions && pnpm lint:shell && pnpm lint:yaml && pnpm lint:markdown && pnpm lint:eslint && pnpm lint:python",
+    "lint:lockfile": "test \"$(grep -c '^---' pnpm-lock.yaml)\" -eq 2",
     "lint:actions": "actionlint",
     "lint:shell": "shellcheck -x scripts/*.sh .github/scripts/*.sh tests/*.bats",
     "lint:yaml": "yamllint --strict .",
