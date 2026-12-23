@@ -533,3 +533,33 @@ EOF
     [[ $stderr != *add-mask* ]]
     inside_stop_commands '::add-mask::from-stderr'
 }
+
+@test "a cancel during the tunnel connect still prints the SSH log" {
+    export HOLD_SSH=$BATS_TEST_TMPDIR
+    sed -i.bak '2a\
+if [ -n "${HOLD_SSH-}" ] && [[ $* == *" -f -N -M "* ]]; then echo tunnel-is-waiting >&2; echo $$ > "$HOLD_SSH/pid"; exec sleep 30; fi
+' "$stubs/ssh"
+    # The size limit stops a log that feeds itself from filling the disk.
+    (ulimit -f 2048 && exec bash "$root/scripts/deploy.sh") > "$BATS_TEST_TMPDIR/out" 2>&1 3>&- &
+    pid=$!
+    for _ in {1..100}; do
+        [ ! -s "$HOLD_SSH/pid" ] || break
+        sleep 0.1
+    done
+    kill -TERM "$pid"
+    wait "$pid" || true
+    grep -qx 'tunnel-is-waiting' "$BATS_TEST_TMPDIR/out"
+    grep -q 'cancelled' "$GITHUB_STEP_SUMMARY"
+    [ -z "$(ls -A "$RUNNER_TEMP")" ]
+}
+
+@test "the background SSH client does not hold the step's output open" {
+    # The master outlives the call that starts it, with whatever it inherited.
+    sed -i.bak '2a\
+if [[ $* == *" -f -N -M "* ]]; then sleep 8 > /dev/null 2>&1 & fi
+' "$stubs/ssh"
+    started=$SECONDS
+    deploy
+    [ "$status" -eq 0 ]
+    [ $((SECONDS - started)) -lt 6 ]
+}

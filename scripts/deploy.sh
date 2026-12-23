@@ -81,10 +81,11 @@ child=
 stop_token=
 
 # Bash runs a trap only between foreground commands, so anything slow runs in the
-# background. The explicit redirect keeps the caller's standard input.
+# background. The explicit redirect keeps the caller's standard input, and the
+# saved output is closed so that the SSH master does not hold it open.
 run() {
     local rc=0
-    "$@" <&0 &
+    "$@" <&0 3>&- 4>&- &
     child=$!
     wait "$child" || rc=$?
     child=
@@ -128,6 +129,7 @@ write_summary() {
 cleanup() {
     local status=$? leftovers result=failed
     set +e
+    exec 1>&3 2>&4
     # A second signal, such as the runner's TERM after INT, must not cut this short.
     trap '' INT TERM
     [ -z "$child" ] || kill "$child" 2> /dev/null
@@ -148,6 +150,9 @@ cleanup() {
     rm -rf "$work"
     exit "$status"
 }
+# A trap that fires during a redirected command inherits that command's output,
+# so cleanup returns to the step's own.
+exec 3>&1 4>&2
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
