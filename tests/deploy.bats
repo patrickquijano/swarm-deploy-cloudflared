@@ -523,3 +523,13 @@ inside_stop_commands() {
     [ "$status" -eq 1 ]
     inside_stop_commands 'no such image'
 }
+
+@test "server text on stderr stays inside the quoted block" {
+    cat >> "$stubs/docker" << 'EOF'
+case "$*" in *"stack deploy"*) echo '::add-mask::from-stderr' >&2 ;; esac
+EOF
+    run --separate-stderr bash "$root/scripts/deploy.sh"
+    [ "$status" -eq 0 ]
+    [[ $stderr != *add-mask* ]]
+    inside_stop_commands '::add-mask::from-stderr'
+}

@@ -96,7 +96,8 @@ quoted() {
     local rc=0
     stop_token=swarm-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
     printf '::stop-commands::%s\n' "$stop_token"
-    "$@" || rc=$?
+    # Both streams, or the runner could read a stderr line outside the block.
+    "$@" 2>&1 || rc=$?
     resume_commands
     return "$rc"
 }
