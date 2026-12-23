@@ -59,7 +59,17 @@ commit() {
     git checkout --quiet HEAD~1
     run bash "$script"
     [ "$status" -eq 0 ]
-    [[ $output == *"later version already contains"* ]]
+    [[ $output == *"later version already contains this commit"* ]]
+    [ "$(git tag --list)" = v0.1.0 ]
+    [ ! -s "$LOG" ]
+}
+
+@test "a commit with nothing to release gets no tag" {
+    git tag v0.1.0
+    commit 'docs: explain it'
+    run bash "$script"
+    [ "$status" -eq 0 ]
+    [[ $output == *"Nothing to release"* ]]
     [ "$(git tag --list)" = v0.1.0 ]
     [ ! -s "$LOG" ]
 }

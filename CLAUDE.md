@@ -34,6 +34,7 @@ Use pnpm only; never add an npm or Yarn lockfile. Before committing `pnpm-lock.y
 ## Git and releases
 
 - SemVer tags `vX.Y.Z` with a moving major tag `vX`.
+- Only `feat`, `fix`, `perf`, `refactor`, `revert` and breaking commits make a new version.
 - Marketplace publishing is manual, from the GitHub release page.
 - Verify: `git tag --list 'v*'`.
 

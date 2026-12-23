@@ -94,3 +94,28 @@ next_after() {
     [ "$status" -ne 0 ]
     [[ $output != *v0.1.0* ]]
 }
+
+@test "commits that change no behavior release nothing" {
+    git tag v0.1.0
+    for type in docs style test build ci chore; do
+        commit "$type: tidy it"
+    done
+    run bash "$script"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "perf, refactor and revert raise the patch number" {
+    git tag v0.1.0
+    for type in perf refactor revert; do
+        git checkout --quiet --detach v0.1.0
+        commit "$type(ssh): change it"
+        run bash "$script"
+        [ "$output" = v0.1.1 ]
+    done
+}
+
+@test "a breaking change of any type releases" {
+    next_after v0.1.0 'build!: drop it'
+    [ "$output" = v0.2.0 ]
+}

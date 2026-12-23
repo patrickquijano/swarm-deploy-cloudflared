@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Print the next SemVer tag from the Conventional Commits since the last one.
-# Prints nothing when a version tag already contains HEAD, so rerunning an old
-# run cannot tag an older commit as the newest version.
+# Prints nothing when no commit since the last tag needs a release, or when a
+# version tag already contains HEAD, so rerunning an old run cannot tag an older
+# commit as the newest version.
 set -euo pipefail
 
 pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
@@ -34,6 +35,6 @@ if grep -qE '^([a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:)' <<< "$log"; then
     fi
 elif grep -qE '^feat(\([^)]*\))?:' <<< "$log"; then
     echo "v$major.$((minor + 1)).0"
-else
+elif grep -qE '^(fix|perf|refactor|revert)(\([^)]*\))?:' <<< "$log"; then
     echo "v$major.$minor.$((patch + 1))"
 fi

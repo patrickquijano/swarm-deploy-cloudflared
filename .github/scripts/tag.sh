@@ -11,7 +11,7 @@ else
     version=$(git tag --points-at HEAD | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1) ||
         version=
     if [ -z "$version" ]; then
-        echo "A later version already contains this commit."
+        echo "Nothing to release: no commit needs one, or a later version already contains this commit."
         exit 0
     fi
     if gh release view "$version" > /dev/null 2>&1; then
