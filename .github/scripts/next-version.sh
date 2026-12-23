@@ -35,6 +35,7 @@ if grep -qE '^([a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:)' <<< "$log"; then
     fi
 elif grep -qE '^feat(\([^)]*\))?:' <<< "$log"; then
     echo "v$major.$((minor + 1)).0"
-elif grep -qE '^(fix|perf|refactor|revert)(\([^)]*\))?:' <<< "$log"; then
+# Git and GitHub write their own subject for a revert, such as Revert "fix: x".
+elif grep -qE '^((fix|perf|refactor|revert)(\([^)]*\))?:|(Revert|Reapply) ")' <<< "$log"; then
     echo "v$major.$minor.$((patch + 1))"
 fi

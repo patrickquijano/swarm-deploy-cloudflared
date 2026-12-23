@@ -119,3 +119,13 @@ next_after() {
     next_after v0.1.0 'build!: drop it'
     [ "$output" = v0.2.0 ]
 }
+
+@test "a revert with git's own subject raises the patch number" {
+    git tag v0.1.0
+    for subject in 'Revert "fix: repair it"' 'Reapply "fix: repair it"'; do
+        git checkout --quiet --detach v0.1.0
+        commit "$subject"
+        run bash "$script"
+        [ "$output" = v0.1.1 ]
+    done
+}
