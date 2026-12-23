@@ -108,6 +108,15 @@ resume_commands() {
     stop_token=
 }
 
+# Docker errors can carry the server's text. Callers redirect standard output, so
+# the quoted block goes to the saved descriptor.
+guarded() {
+    local rc=0
+    run "$@" 2> "$work/err" || rc=$?
+    [ ! -s "$work/err" ] || quoted cat "$work/err" >&3
+    return "$rc"
+}
+
 # A private client config keeps the registry login off anything the runner shares.
 remote=(env -u DOCKER_CONTEXT -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH "DOCKER_CONFIG=$work/config" docker -H "unix://$socket")
 
@@ -186,14 +195,14 @@ Host swarm
 EOF
 
 echo "::group::Open the tunnel"
-run timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" > /dev/null ||
+guarded timeout 300 docker pull --quiet "$CLOUDFLARED_IMAGE" > /dev/null ||
     fail "SSH tunnel" "Could not pull the cloudflared image."
 # The background client must not hold the step's output open, so it logs to a file.
 if ! run timeout 120 ssh -F "$work/ssh_config" -f -N -M -o ExitOnForwardFailure=yes \
     -L "$socket:$docker_socket" swarm > "$work/ssh.log" 2>&1; then
     fail "SSH tunnel" "Could not connect. Check the tunnel, the Access token, the key and the pinned host key."
 fi
-run timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}' > "$work/out" ||
+guarded timeout 60 "${remote[@]}" info --format '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}}' > "$work/out" ||
     fail "Swarm manager" "Could not reach Docker. Check the SSH user's access to $docker_socket."
 state=$(< "$work/out")
 [ "$state" = "active true" ] || fail "Swarm manager" "The host is not a Swarm manager."
@@ -202,7 +211,7 @@ echo "::endgroup::"
 if [ "$login" = true ]; then
     # Without a registry argument Docker logs in to Docker Hub.
     [ "$registry" != docker.io ] || registry=
-    run timeout 60 "${remote[@]}" login ${registry:+"$registry"} --username "$registry_username" --password-stdin \
+    guarded timeout 60 "${remote[@]}" login ${registry:+"$registry"} --username "$registry_username" --password-stdin \
         <<< "$registry_password" > /dev/null || fail "Registry login" "The registry refused the login."
 fi
 
@@ -210,11 +219,11 @@ fi
 status_format='{{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.StartedAt}}{{end}}'
 : > "$work/before"
 # A stack that does not exist yet lists nothing and succeeds.
-run timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name" > "$work/out" ||
+guarded timeout 60 "${remote[@]}" stack services --format '{{.Name}}' "$stack_name" > "$work/out" ||
     fail "Baseline" "Could not list the services of $stack_name."
 existing=$(< "$work/out")
 for name in $existing; do
-    run timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" > "$work/out" ||
+    guarded timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" > "$work/out" ||
         fail "Baseline" "Could not inspect the service $name."
     before=$(< "$work/out")
     printf '%s %s\n' "$name" "$before" >> "$work/before"
@@ -238,7 +247,7 @@ show_tasks() {
 
 echo "::group::Verify convergence"
 while :; do
-    run timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name" > "$work/out" ||
+    guarded timeout 60 "${remote[@]}" stack services --format '{{.Name}} {{.Replicas}}' "$stack_name" > "$work/out" ||
         fail "Verify" "Could not list the services of $stack_name."
     listing=$(< "$work/out")
     services=()
@@ -246,15 +255,17 @@ while :; do
     while read -r name replicas; do
         [ -n "$name" ] || continue
         services+=("$name")
-        run timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null > "$work/out" ||
+        guarded timeout 30 "${remote[@]}" service inspect --format "$status_format" "$name" < /dev/null > "$work/out" ||
             fail "Verify" "Could not inspect the service $name."
         status=$(< "$work/out")
-        case ${status%% *} in
+        # Cut at any whitespace, so the server cannot add a line to the error.
+        update_state=${status%%[[:space:]]*}
+        case $update_state in
             updating | rollback_started) pending+=("$name") ;;
             paused | rollback_*)
                 if ! grep -qxF -- "$name $status" "$work/before"; then
                     show_tasks "$name" < /dev/null
-                    fail "Update failed" "$name is ${status%% *}."
+                    fail "Update failed" "$name is $update_state."
                 fi
                 converged "$replicas" || pending+=("$name")
                 ;;
@@ -269,7 +280,7 @@ while :; do
     fi
     run sleep "$poll_interval"
 done
-printf '%s\n' "$listing"
+quoted printf '%s\n' "$listing"
 echo "::endgroup::"
 
 printf 'services=%s\n' "${services[*]}" >> "${GITHUB_OUTPUT:-/dev/null}"

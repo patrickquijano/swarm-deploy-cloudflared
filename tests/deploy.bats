@@ -25,6 +25,11 @@ if grep -q "stack deploy" "$LOG" && [[ $* != *"stack deploy"* ]]; then phase=aft
 if [ -n "${FAIL_ON-}" ] && [[ $* == $FAIL_ON ]] && [ "${FAIL_WHEN:-$phase}" = "$phase" ]; then
     exit 1
 fi
+# SHOUT_ON is a glob over the arguments: that call writes a workflow command to stderr.
+# shellcheck disable=SC2053
+if [ -n "${SHOUT_ON-}" ] && [[ $* == $SHOUT_ON ]]; then
+    echo '::add-mask::from-docker' >&2
+fi
 if [ -n "${HOLD-}" ] && [[ $* == *"{{.Name}} | {{.Replicas}}"* ]]; then
     : > "$HOLD/reached"
     for _ in {1..100}; do
@@ -562,4 +567,34 @@ if [[ $* == *" -f -N -M "* ]]; then sleep 8 > /dev/null 2>&1 & fi
     deploy
     [ "$status" -eq 0 ]
     [ $((SECONDS - started)) -lt 6 ]
+}
+
+@test "Docker errors cannot issue workflow commands" {
+    export INPUT_REGISTRY=ghcr.io INPUT_REGISTRY_USERNAME=bot INPUT_REGISTRY_PASSWORD=token-value
+    for SHOUT_ON in 'pull *' '*info --format*' '* login *' '*stack services --format {{.Name}} demo' \
+        '*{{.Name}} {{.Replicas}} demo' '*service inspect*'; do
+        export SHOUT_ON
+        : > "$LOG"
+        run --separate-stderr bash "$root/scripts/deploy.sh"
+        [ "$status" -eq 0 ]
+        [[ $stderr != *add-mask* ]]
+        inside_stop_commands '::add-mask::from-docker'
+    done
+}
+
+@test "the final service listing cannot issue workflow commands" {
+    cat >> "$stubs/docker" << 'EOF'
+case "$*" in *"{{.Name}} {{.Replicas}}"*) echo '::add-mask::in-listing 1/1' ;; esac
+EOF
+    deploy
+    [ "$status" -eq 0 ]
+    inside_stop_commands '::add-mask::in-listing'
+}
+
+@test "an update status cannot add a line to the error" {
+    export UPDATE_STATE=$'rollback_completed\n::add-mask::in-status'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"demo_web is rollback_completed."* ]]
+    [[ $output != *in-status* ]]
 }
