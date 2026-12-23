@@ -2,6 +2,7 @@ name: Checks
 on:
   push:
     branches-ignore: [main]
+  pull_request:
   workflow_call:
 permissions:
   contents: read
@@ -11,6 +12,8 @@ concurrency:
 jobs:
   checks:
     name: Lint, format and test
+    # A branch in this repository is already checked by its push; only forks need this.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
