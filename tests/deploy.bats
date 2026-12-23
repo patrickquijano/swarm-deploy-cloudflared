@@ -713,3 +713,10 @@ EOF
         [[ $output != *from-name* ]] || return 1
     done
 }
+
+@test "an update status cannot add a line to the annotation" {
+    export UPDATE_STATE='rollback_completed%0AForged'
+    deploy
+    [ "$status" -eq 1 ]
+    [[ $output == *"demo_web is rollback_completed%250AForged."* ]]
+}

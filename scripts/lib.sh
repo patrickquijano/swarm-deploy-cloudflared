@@ -2,7 +2,10 @@
 # Helpers for the deploy script: errors, input checks, env-vars and replica counts.
 
 fail() {
-    printf '::error title=%s::%s\n' "$1" "$2"
+    local message=${2//\%/%25}
+    # The runner reads a raw or "%" encoded line break in the message as a new line.
+    message=${message//$'\r'/%0D}
+    printf '::error title=%s::%s\n' "$1" "${message//$'\n'/%0A}"
     exit 1
 }
 
